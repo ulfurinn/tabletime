@@ -35,6 +35,15 @@
     font: inherit;
   }
 
+  // Each of these puts its baseline somewhere different (the bottom edge, the
+  // thumb, the bar), so side by side on a line they don't line up. Centring
+  // them on the text's x-height lines them up with each other and with it.
+  input[type="range"],
+  progress,
+  meter {
+    vertical-align: middle;
+  }
+
   p,
   h1,
   h2,

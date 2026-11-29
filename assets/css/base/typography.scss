@@ -76,6 +76,20 @@
       text-box: trim-both cap alphabetic;
     }
 
+    // Blocks inside an untrimmed item keep their leading on the item's outer
+    // edges, or they hug the neighbouring items. Between themselves they stay
+    // trimmed, so flow.scss gaps them as usual.
+    :is(li, dd) > :first-child {
+      text-box-trim: trim-end;
+    }
+
+    :is(li, dd) > :last-child {
+      text-box-trim: trim-start;
+    }
+
+    :is(li, dd) > :only-child {
+      text-box-trim: none;
+    }
   }
 
   // Hyphenate running text sparingly: words of 6+ letters, at least 3 letters
