@@ -19,7 +19,8 @@ ARG RUNNER_IMAGE="alpine:${ALPINE_VERSION}"
 FROM ${BUILDER_IMAGE} AS builder
 
 # install build dependencies
-RUN apk upgrade && apk add git pnpm
+# build-base: bcrypt_elixir compiles a NIF.
+RUN apk upgrade && apk add build-base git pnpm
 
 # prepare build dir
 WORKDIR /app
