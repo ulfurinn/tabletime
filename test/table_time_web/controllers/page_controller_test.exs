@@ -1,8 +1,9 @@
 defmodule TableTimeWeb.PageControllerTest do
   use TableTimeWeb.ConnCase
 
-  test "GET /", %{conn: conn} do
-    conn = get(conn, ~p"/")
-    assert html_response(conn, 200) =~ "Peace of mind from prototype to production"
+  test "GET / shows the placeholder page with the database status", %{conn: conn} do
+    html = conn |> get(~p"/") |> html_response(200)
+    assert html =~ "Table Time"
+    assert html =~ "Database connected (PostgreSQL"
   end
 end

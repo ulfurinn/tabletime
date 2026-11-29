@@ -21,6 +21,12 @@ defmodule TableTimeWeb.Router do
     plug :set_actor, :user
   end
 
+  # k8s probes: no pipeline, so no session or content negotiation.
+  scope "/", TableTimeWeb do
+    get "/healthz", HealthController, :live
+    get "/readyz", HealthController, :ready
+  end
+
   scope "/", TableTimeWeb do
     pipe_through :browser
 
