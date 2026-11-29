@@ -67,3 +67,13 @@ All set in `config/runtime.exs`.
 
 Probes: `/healthz` (liveness, no database) and `/readyz` (readiness, checks
 the database).
+
+## Credits
+
+The meeple icon (`priv/static/images/meeple.svg`, the favicon and the Discord
+avatars in `docs/brand/`) is
+[Meeple by Delapouite](https://game-icons.net/1x1/delapouite/meeple.html)
+from game-icons.net, licensed
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), recoloured. The
+avatars are teal for the prod Discord app and red for the dev one. Each app's
+Developer Portal description carries the same credit.
