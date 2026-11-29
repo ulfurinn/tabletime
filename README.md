@@ -1,18 +1,69 @@
-# TableTime
+# Table Time
 
-To start your Phoenix server:
+Books game sessions for Discord servers. Bookings live in Table Time's own
+database and are copied out to Discord and to members' calendars.
 
-* Run `mix setup` to install and setup dependencies
-* Start Phoenix endpoint with `mix phx.server` or inside IEx with `iex -S mix phx.server`
+Phoenix LiveView, Ash, Postgres and Oban. Hosted at
+<https://tabletime.ulfurinn.net>.
 
-Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
+## Local development
 
-Ready to run in production? Please [check our deployment guides](https://phoenix.hexdocs.pm/deployment.html).
+Needs Postgres reachable as the current user without a password.
 
-## Learn more
+```sh
+mix setup
+iex -S mix phx.server   # http://localhost:4000
+```
 
-* Official website: https://www.phoenixframework.org/
-* Guides: https://phoenix.hexdocs.pm/overview.html
-* Docs: https://phoenix.hexdocs.pm
-* Forum: https://elixirforum.com/c/phoenix-forum
-* Source: https://github.com/phoenixframework/phoenix
+Locally one node runs both roles (web and bot). Use the **dev** Discord
+application, never the prod one: two processes connected with the same token
+both receive and handle every event.
+
+```sh
+export DISCORD_TOKEN=... DISCORD_CLIENT_ID=... DISCORD_CLIENT_SECRET=...
+```
+
+Its OAuth redirect URL is `http://localhost:4000/auth/discord/callback`.
+
+## Deploying
+
+Merging to `main` deploys. `.github/workflows/build.yaml` tests, builds a
+multi-platform image to GHCR, and points the Argo CD app `tabletime` at the
+new image digest. The manifests are the `applications/tabletime` chart in the
+cluster repo.
+
+To deploy a specific image by hand:
+
+```sh
+argocd app set argocd/tabletime -p image.digest=sha256:...
+```
+
+Migrations run in an init container of the `web` pods (`bin/migrate`).
+
+## Roles
+
+The same image runs as two Deployments:
+
+- `web`: LiveView, feeds, OAuth. Scales freely.
+- `bot` (`BOT_ENABLED=true`): one replica with the `Recreate` strategy, so two
+  Discord gateway connections never overlap. It runs the `discord` Oban queue,
+  so all Discord REST calls share one rate limiter; `web` only enqueues to it.
+
+## Runtime environment
+
+All set in `config/runtime.exs`.
+
+| Variable | Notes |
+|---|---|
+| `DATABASE_URL` | required in prod |
+| `DATABASE_CA_CERT` | path to the Postgres CA; turns on verified TLS |
+| `POOL_SIZE` | default 10 |
+| `SECRET_KEY_BASE` | required in prod |
+| `TOKEN_SIGNING_SECRET` | required in prod (AshAuthentication tokens) |
+| `PHX_HOST` | required in prod; the only source of the public host, so all absolute URLs come from it |
+| `PHX_ALLOWED_HOSTS` | comma-separated LiveView origins, default `PHX_HOST`; list both hosts during a domain move |
+| `BOT_ENABLED` | `true` on the bot pod; defaults to `true` in dev, `false` elsewhere |
+| `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Discord application credentials |
+
+Probes: `/healthz` (liveness, no database) and `/readyz` (readiness, checks
+the database).
