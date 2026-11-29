@@ -1,0 +1,83 @@
+name: Test
+
+# Pushes to main run this via build.yaml, which gates the image build on it.
+on:
+  pull_request:
+  workflow_call:
+
+# Not keyed on github.workflow: when called from build.yaml that resolves to the
+# caller's name and would collide with the caller's own concurrency group.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MIX_ENV: test
+  # The BEAM expects UTF-8; do not rely on the runner image setting a locale.
+  LANG: C.UTF-8
+  LC_ALL: C.UTF-8
+  # The repo config leaves credentials to Postgrex's PG* defaults.
+  PGUSER: postgres
+  PGPASSWORD: postgres
+
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Renovate bumps these together with the Dockerfile's.
+      - name: Set up Elixir
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
+        with:
+          # renovate: datasource=github-tags depName=erlang/otp extractVersion=^OTP-(?<version>.*)$
+          otp-version: "29.1.3"
+          # renovate: datasource=github-tags depName=elixir-lang/elixir extractVersion=^v(?<version>.*)$
+          elixir-version: "1.20.5"
+
+      - name: Cache deps and build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            deps
+            _build
+          key: mix-${{ runner.os }}-${{ hashFiles('mix.lock') }}
+          restore-keys: mix-${{ runner.os }}-
+
+      # Node first: the pnpm installer needs it.
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 12
+          cache: true
+          cache_dependency_path: assets/pnpm-lock.yaml
+
+      - run: mix deps.get
+      - run: pnpm --dir assets install --frozen-lockfile
+      - run: mix compile --warnings-as-errors
+      - run: mix format --check-formatted
+      - run: mix assets.build
+      - run: mix test

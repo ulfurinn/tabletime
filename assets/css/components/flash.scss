@@ -1,0 +1,55 @@
+@layer components {
+  .flash-group {
+    position: fixed;
+    top: var(--space);
+    right: var(--space);
+    z-index: 50;
+    display: grid;
+    gap: calc(var(--space) / 2);
+  }
+
+  .flash {
+    display: flex;
+    gap: var(--space);
+    align-items: center;
+    width: min(24rem, calc(100vw - 2 * var(--space)));
+    padding: calc(var(--space) * 0.75) var(--space);
+    border-radius: var(--radius);
+    color: white;
+    cursor: pointer;
+
+    &.flash-info {
+      background: var(--color-info);
+    }
+
+    &.flash-error {
+      background: var(--color-error);
+    }
+
+    .title {
+      font-weight: 600;
+    }
+
+    .content {
+      flex: 1;
+      display: grid;
+      gap: 0.5em;
+    }
+
+    .close {
+      border: 0;
+      background: none;
+      color: inherit;
+      opacity: 0.6;
+      cursor: pointer;
+
+      &::before {
+        content: "×";
+      }
+
+      &:hover {
+        opacity: 1;
+      }
+    }
+  }
+}

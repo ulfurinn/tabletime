@@ -1,0 +1,8 @@
+packages:
+  - "./**"
+allowBuilds:
+  esbuild: true
+  "@parcel/watcher": true
+# pnpm refuses package versions younger than this (in minutes). Renovate waits
+# as long for npm updates (renovate.json); keep the two in sync.
+minimumReleaseAge: 1440

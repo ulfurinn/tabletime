@@ -1,0 +1,52 @@
+// Layouts.connection_status/1: a quiet notice in the corner while the
+// LiveView reconnects, shown only once the outage outlasts a short delay.
+@layer components {
+  .connection-status {
+    position: fixed;
+    bottom: var(--space);
+    left: var(--space);
+    z-index: 50;
+    display: none;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: var(--color-surface);
+    color: var(--color-muted);
+    font-size: 0.8125rem;
+
+    .phx-client-error &.client-error,
+    .phx-server-error &.server-error {
+      display: flex;
+      animation: connection-status-in 200ms ease 1s backwards;
+    }
+
+    .spinner {
+      width: 0.75rem;
+      height: 0.75rem;
+      border: 2px solid var(--color-border);
+      border-top-color: var(--color-muted);
+      border-radius: 50%;
+      animation: connection-status-spin 1s linear infinite;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .connection-status .spinner {
+      animation: none;
+    }
+  }
+
+  @keyframes connection-status-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes connection-status-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}

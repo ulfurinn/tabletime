@@ -1,0 +1,41 @@
+@layer components {
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+
+    th,
+    td {
+      padding: 0.5rem;
+      text-align: left;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    th {
+      color: var(--color-muted);
+      font-weight: 500;
+    }
+
+    .clickable {
+      cursor: pointer;
+    }
+
+    .actions {
+      width: 0;
+      white-space: nowrap;
+
+      > * + * {
+        margin-left: var(--space);
+      }
+    }
+  }
+
+  .list {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.5rem var(--space);
+
+    dt {
+      font-weight: 600;
+    }
+  }
+}

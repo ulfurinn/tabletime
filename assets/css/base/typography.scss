@@ -1,0 +1,136 @@
+// Typographic defaults, after Stu Robson's "Taming Typography: Building a
+// Modern CSS Reset" (CSS-Tricks). Everything here degrades to the browser's
+// defaults where unsupported.
+@layer base {
+  body {
+    font-family: system-ui, sans-serif;
+    font-size: var(--step-0);
+    line-height: 1.6;
+    color: var(--color-text);
+    background: var(--color-background);
+    -webkit-font-smoothing: antialiased;
+    // Keep apparent size steady while a fallback font is swapped for a webfont.
+    font-size-adjust: from-font;
+    font-optical-sizing: auto;
+    font-kerning: normal;
+    font-variant-ligatures: common-ligatures contextual;
+    // Set here rather than on *, so it inherits instead of clobbering other
+    // axes a component sets.
+    font-variation-settings: "GRAD" var(--vf-grad, 0);
+  }
+
+  // Headings: a graded scale, tighter leading, balanced lines.
+  :is(h1, h2, h3, h4, h5, h6) {
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+
+  h1 {
+    font-size: var(--step-3);
+  }
+
+  h2 {
+    font-size: var(--step-2);
+  }
+
+  h3 {
+    font-size: var(--step-1);
+  }
+
+  :is(h4, h5, h6) {
+    font-size: var(--step-0);
+  }
+
+  // Wrapping: balance short blocks, avoid orphans in running text, and keep
+  // editable text from reflowing on every keystroke.
+  :is(h1, h2, h3, h4, h5, h6),
+  blockquote,
+  figcaption {
+    text-wrap: balance;
+  }
+
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
+
+  [contenteditable="true"] {
+    text-wrap: stable;
+  }
+
+  // Trim the half-leading above the cap height and below the baseline, so
+  // spacing is measured from the text itself. Trimmed blocks that follow one
+  // another need an explicit gap (margins are reset to 0), or they touch.
+  // List items are left alone: they usually stack without one.
+  @supports (text-box: trim-both cap alphabetic) {
+    :is(h1, h2, h3, h4, h5, h6),
+    p,
+    blockquote,
+    figcaption {
+      text-box: trim-both cap alphabetic;
+    }
+  }
+
+  // Hyphenate running text sparingly: words of 6+ letters, at least 3 letters
+  // either side, never two lines in a row, never the paragraph's last word.
+  // Needs a lang attribute on <html>. Safari only knows the prefixed forms.
+  p {
+    -webkit-hyphens: auto;
+    hyphens: auto;
+    -webkit-hyphenate-limit-before: 3;
+    -webkit-hyphenate-limit-after: 3;
+    -webkit-hyphenate-limit-lines: 2;
+    hyphenate-limit-chars: 6 3 3;
+    hyphenate-limit-lines: 2;
+    hyphenate-limit-zone: 8%;
+    hyphenate-limit-last: always;
+  }
+
+  // A hyphen inside code changes its meaning; inside a heading it looks wrong.
+  pre,
+  code,
+  var,
+  samp,
+  kbd,
+  :is(h1, h2, h3, h4, h5, h6) {
+    -webkit-hyphens: manual;
+    hyphens: manual;
+  }
+
+  // Let opening and closing punctuation hang outside the text block.
+  p,
+  blockquote {
+    hanging-punctuation: first allow-end last;
+  }
+
+  a {
+    color: var(--color-accent);
+    text-decoration-thickness: from-font;
+    text-underline-offset: 0.15em;
+    text-decoration-skip-ink: auto;
+  }
+
+  // Figures that line up in columns.
+  table {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  // Real subscript/superscript glyphs where the font has them, instead of
+  // shrunk, shifted ones that disturb the line height.
+  @supports (font-variant-position: sub) {
+    sub {
+      vertical-align: baseline;
+      font-size: 100%;
+      line-height: inherit;
+      font-variant-position: sub;
+    }
+
+    sup {
+      vertical-align: baseline;
+      font-size: 100%;
+      line-height: inherit;
+      font-variant-position: super;
+    }
+  }
+}

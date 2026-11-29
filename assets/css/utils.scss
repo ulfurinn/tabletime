@@ -1,0 +1,36 @@
+@layer utilities {
+  .hidden {
+    display: none;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+// Transition classes used by CoreComponents.show/2 and hide/2.
+@layer utilities {
+  .fade {
+    transition: opacity 200ms ease;
+  }
+
+  .fade-in {
+    opacity: 1;
+  }
+
+  .fade-out {
+    opacity: 0;
+  }
+}

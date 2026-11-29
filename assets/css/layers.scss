@@ -1,0 +1,3 @@
+// Cascade layers, lowest priority first. Later layers win regardless of
+// selector specificity, so components never fight resets.
+@layer reset, base, layout, components, utilities;

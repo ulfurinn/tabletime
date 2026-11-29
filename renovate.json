@@ -1,0 +1,54 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "customManagers:dockerfileVersions"
+  ],
+  "postUpdateOptions": [
+    "pnpmDedupe"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Versions in workflow inputs, annotated with a renovate comment",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s+[\\w-]*version:\\s*[\"']?(?<currentValue>[^\\s\"']+)"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Bump Elixir and OTP together across the Dockerfile and the test workflow, as soon as they're released",
+      "matchDepNames": [
+        "elixir-lang/elixir",
+        "erlang/otp"
+      ],
+      "groupName": "elixir toolchain"
+    },
+    {
+      "description": "Alpine on its own and later: hexpm/elixir images for a new Alpine release can take days to appear, and the image check fails the PR until they do",
+      "matchDepNames": [
+        "alpine"
+      ],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "Match pnpm's minimumReleaseAge (assets/pnpm-workspace.yaml), or pnpm refuses the PR's lockfile",
+      "matchManagers": [
+        "npm"
+      ],
+      "minimumReleaseAge": "1 day"
+    },
+    {
+      "description": "Bundle all hex package updates into one PR",
+      "matchManagers": [
+        "mix"
+      ],
+      "groupName": "mix dependencies"
+    }
+  ]
+}

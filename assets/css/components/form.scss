@@ -1,0 +1,37 @@
+@layer components {
+  .field {
+    display: grid;
+    gap: 0.25rem;
+    margin-bottom: calc(var(--space) / 2);
+
+    label {
+      font-weight: 500;
+    }
+
+    input:not([type="checkbox"]),
+    select,
+    textarea {
+      width: 100%;
+      padding: 0.375rem 0.5rem;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      background: var(--color-surface);
+      color: inherit;
+    }
+
+    &.field-checkbox label {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    &.field-invalid :is(input, select, textarea) {
+      border-color: var(--color-error);
+    }
+
+    .field-error {
+      color: var(--color-error);
+      font-size: 0.875em;
+    }
+  }
+}
