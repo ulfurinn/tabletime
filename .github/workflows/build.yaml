@@ -137,5 +137,20 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
 
-  # Add a deploy job here: needs.merge.outputs.digest is the digest of the
-  # multi-platform image just pushed.
+  # Points the Argo CD app at the multi-platform image just pushed. The chart
+  # (cluster repo, applications/tabletime) pins the image to this digest.
+  deploy:
+    needs: merge
+    runs-on: ubuntu-26.04
+
+    permissions: {}
+
+    steps:
+      - uses: clowdhaus/argo-cd-action@946f488cf2607049c2e6ca86902ac50783927ec1 # v4.2.0
+        env:
+          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
+          ARGOCD_SERVER: ${{ secrets.ARGOCD_SERVER }}
+        with:
+          # renovate: datasource=github-releases depName=argoproj/argo-cd
+          version: 3.6.3
+          command: app set argocd/tabletime -p image.digest=${{ needs.merge.outputs.digest }}
