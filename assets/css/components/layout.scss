@@ -1,3 +1,5 @@
+@use "../base/flow";
+
 @layer layout {
   .app-header {
     display: flex;
@@ -14,13 +16,10 @@
     margin-inline: auto;
     padding: calc(var(--space) * 2) var(--space);
 
-    > * + * {
-      margin-top: var(--space);
-    }
-
-    // Headings belong to what follows them, so open more space above.
-    > * + :is(h2, h3, h4, h5, h6) {
-      margin-top: calc(var(--space) * 2);
+    // Stack the page's top-level blocks. Text blocks already get their gaps
+    // from base/flow.scss; this layer would override them, so skip those.
+    > * + :not(#{flow.$elements}) {
+      margin-block-start: var(--space);
     }
   }
 
@@ -33,6 +32,11 @@
     > div:first-child {
       display: grid;
       gap: 0.75rem;
+
+      // Spaced by gap; drop the flow margins base/flow.scss gives text blocks.
+      > * {
+        margin-block: 0;
+      }
     }
 
     .subtitle {

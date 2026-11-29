@@ -60,16 +60,22 @@
   }
 
   // Trim the half-leading above the cap height and below the baseline, so
-  // spacing is measured from the text itself. Trimmed blocks that follow one
-  // another need an explicit gap (margins are reset to 0), or they touch.
-  // List items are left alone: they usually stack without one.
+  // spacing is measured from the text itself; flow.scss sets the gaps between
+  // trimmed blocks. Lists are trimmed as a whole, so they sit in that rhythm
+  // like paragraphs, while their items keep full leading and stack without
+  // gaps. Lists nested in an item are not trimmed, or they would hug the line
+  // above them more tightly than items hug each other.
   @supports (text-box: trim-both cap alphabetic) {
     :is(h1, h2, h3, h4, h5, h6),
     p,
     blockquote,
-    figcaption {
+    figcaption,
+    address,
+    pre,
+    :is(ul, ol, dl):not(:is(li, dd) > *) {
       text-box: trim-both cap alphabetic;
     }
+
   }
 
   // Hyphenate running text sparingly: words of 6+ letters, at least 3 letters

@@ -1,0 +1,40 @@
+// Vertical rhythm for flow content. The reset zeroes every margin, so this
+// puts space back between consecutive blocks of text, and only there:
+// components and layouts (higher layers) space their own children.
+//
+// Gaps are in lh because typography.scss trims the half-leading off text
+// blocks: a margin is then the whole visible gap from one block's baseline to
+// the next one's cap height, and has to be larger than the space between two
+// lines (line-height minus cap height) for a paragraph break to read as one.
+//
+// Everything sits in :where() so any component overrides it, and the sizes go
+// through custom properties so a region can loosen or tighten its rhythm.
+
+// Block elements that take part in the rhythm.
+$elements: "p, ul, ol, dl, blockquote, figure, pre, table, hr, address, details, fieldset, form, h1, h2, h3, h4, h5, h6";
+$headings: "h1, h2, h3, h4, h5, h6";
+
+@layer base {
+  :where(* + :is(#{$elements})) {
+    margin-block-start: var(--flow-space, 1lh);
+  }
+
+  // Headings belong to what follows them: more space above, less below.
+  :where(* + :is(#{$headings})) {
+    margin-block-start: var(--flow-space-heading, calc(1em + 1lh));
+  }
+
+  :where(:is(#{$headings}) + :is(#{$elements})) {
+    margin-block-start: var(--flow-space-after-heading, 0.75lh);
+  }
+
+  // Captions and attributions hang off what they describe.
+  :where(* + figcaption, blockquote > * + footer) {
+    margin-block-start: var(--flow-space-tight, 0.5lh);
+  }
+
+  // Each new term in a description list opens a small gap.
+  :where(dd + dt) {
+    margin-block-start: var(--flow-space-tight, 0.5lh);
+  }
+}
