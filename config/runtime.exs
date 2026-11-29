@@ -23,6 +23,30 @@ end
 config :table_time, TableTimeWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+# Each Discord gateway connection must be open on exactly one node, and the
+# Discord REST rate limits apply to the whole bot token. So in prod a single
+# `bot` pod (BOT_ENABLED=true) runs the gateway and the `discord` queue, and
+# `web` pods only enqueue to it. Locally one node does both.
+bot_enabled? =
+  System.get_env("BOT_ENABLED", if(config_env() == :dev, do: "true", else: "false")) in ~w(true 1)
+
+config :table_time, bot_enabled?: bot_enabled?
+
+config :table_time, Oban,
+  queues:
+    (case {config_env(), bot_enabled?} do
+       {:prod, true} -> [discord: 5]
+       {:prod, false} -> [default: 10]
+       _ -> [default: 10, discord: 5]
+     end)
+
+# Discord application credentials: the prod app in the cluster, the dev app
+# locally. Never use the prod token locally (see the README).
+config :table_time, :discord,
+  token: System.get_env("DISCORD_TOKEN"),
+  client_id: System.get_env("DISCORD_CLIENT_ID"),
+  client_secret: System.get_env("DISCORD_CLIENT_SECRET")
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :table_time, TableTimeWeb.Endpoint,
@@ -50,8 +74,15 @@ if config_env() == :prod do
 
   maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
+  # The CA of the CloudNativePG cluster, mounted from its `-ca` secret.
+  ssl =
+    case System.get_env("DATABASE_CA_CERT") do
+      nil -> false
+      cacertfile -> [verify: :verify_peer, cacertfile: cacertfile]
+    end
+
   config :table_time, TableTime.Repo,
-    # ssl: true,
+    ssl: ssl,
     url: database_url,
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
     # For machines with several cores, consider starting multiple pools of `pool_size`
@@ -70,12 +101,22 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  host = System.get_env("PHX_HOST") || "example.com"
+  # The only source of the public host: absolute URLs (OAuth callbacks, feed
+  # links, links in Discord messages) come from the endpoint, never hardcoded.
+  host = System.get_env("PHX_HOST") || raise "environment variable PHX_HOST is missing."
+
+  # Hosts LiveView accepts sockets from. During a domain move, list both the
+  # old and the new host.
+  allowed_hosts =
+    System.get_env("PHX_ALLOWED_HOSTS", host)
+    |> String.split(",", trim: true)
+    |> Enum.map(&String.trim/1)
 
   config :table_time, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
   config :table_time, TableTimeWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
+    check_origin: Enum.map(allowed_hosts, &"//#{&1}"),
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
