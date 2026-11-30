@@ -46,6 +46,8 @@ channel and the server's time zone. Until then the bot answers nothing else.
 - Each session gets a Scheduled Event and a message with Join and Leave. An
   AshOban trigger (`Session.sync_discord`) sends the whole desired state, so
   it's idempotent; a version counter keeps edits made during a sync.
+- Deleting or cancelling the event in Discord before it begins cancels the
+  session.
 - "Interested" on the event is copied back as interest. It isn't a commitment.
 - `/tabletime book | edit | cancel | sessions`. Commands, buttons and forms run
   the same Ash actions as the web, as the Discord user.

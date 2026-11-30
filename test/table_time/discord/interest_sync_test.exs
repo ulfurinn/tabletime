@@ -122,6 +122,21 @@ defmodule TableTime.Discord.InterestSyncTest do
     assert :ok = run(ctx)
   end
 
+  test "an event deleted while the bot was away cancels its session", ctx do
+    stub_rest(fn _, _, _ -> {404, %{"code" => 10_070}} end)
+    assert :ok = run(ctx)
+    assert Ash.reload!(ctx.session, tenant: ctx.guild, authorize?: false).status == :cancelled
+  end
+
+  test "but not once the event had begun", ctx do
+    past = DateTime.utc_now() |> DateTime.add(-60) |> DateTime.truncate(:second)
+    Ash.Seed.update!(ctx.session, %{discord_event_starts_at: past})
+    stub_rest(fn _, _, _ -> {404, %{"code" => 10_070}} end)
+
+    assert :ok = run(ctx)
+    assert Ash.reload!(ctx.session, tenant: ctx.guild, authorize?: false).status == :scheduled
+  end
+
   describe "request/2" do
     test "queues one run for a burst", ctx do
       InterestSync.request(ctx.guild.discord_id, 500)

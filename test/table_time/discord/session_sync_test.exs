@@ -53,7 +53,8 @@ defmodule TableTime.Discord.SessionSyncTest do
 
   defp start_now(session) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    Ash.Seed.update!(session, %{starts_at: DateTime.add(now, -60)})
+    starts_at = DateTime.add(now, -60)
+    Ash.Seed.update!(session, %{starts_at: starts_at, discord_event_starts_at: starts_at})
   end
 
   test "a new session gets an event and a message", ctx do
@@ -157,20 +158,78 @@ defmodule TableTime.Discord.SessionSyncTest do
     refute_received {:discord, _, ["guilds" | _], _}
   end
 
-  test "a deleted message or event is made again", ctx do
+  test "a deleted message is made again", ctx do
     session = synced(ctx, session_fixture(ctx.guild, ctx.host))
     Scheduling.update_session!(session, %{title: "Renamed"}, tenant: ctx.guild, authorize?: false)
 
     stub_rest(fn
-      :patch, _, _ -> {404, %{}}
-      :post, ["guilds" | _], _ -> {200, %{"id" => "501"}}
+      :patch, ["channels" | _], _ -> {404, %{"code" => 10_008}}
+      :patch, ["guilds" | _], _ -> {200, %{}}
       :post, ["channels" | _], _ -> {200, %{"id" => "601"}}
     end)
 
     assert :ok = run(ctx, session)
+    assert %{discord_message_id: 601, needs_discord_sync?: false} = reload(ctx, session)
+  end
 
-    assert %{discord_event_id: 501, discord_message_id: 601, needs_discord_sync?: false} =
+  test "a session whose event was deleted is cancelled, not given a new event", ctx do
+    session = synced(ctx, session_fixture(ctx.guild, ctx.host))
+    Scheduling.join_session!(session.id, actor: ctx.host, tenant: ctx.guild)
+
+    stub_rest(fn
+      :patch, ["guilds" | _], _ -> {404, %{"code" => 10_070}}
+      :patch, ["channels" | _], _ -> {200, %{}}
+    end)
+
+    assert :ok = run(ctx, session)
+    refute_received {:discord, :post, _, _}
+    assert_received {:discord, :patch, ["channels" | _], %{"components" => []}}
+
+    assert %{status: :cancelled, discord_event_id: nil, needs_discord_sync?: false} =
              reload(ctx, session)
+  end
+
+  test "another kind of 404 cancels nothing", ctx do
+    session = synced(ctx, session_fixture(ctx.guild, ctx.host))
+    Scheduling.update_session!(session, %{title: "X"}, tenant: ctx.guild, authorize?: false)
+    stub_rest(fn _, _, _ -> {404, %{"code" => 10_004, "message" => "Unknown Guild"}} end)
+
+    capture_log(fn -> run(ctx, session) end)
+    assert %{status: :scheduled, discord_event_id: 500} = reload(ctx, session)
+  end
+
+  test "an event that had begun may be gone without cancelling the session", ctx do
+    session = synced(ctx, session_fixture(ctx.guild, ctx.host)) |> start_now()
+    Scheduling.update_session!(session, %{title: "X"}, tenant: ctx.guild, authorize?: false)
+
+    stub_rest(fn
+      :patch, ["guilds" | _], _ -> {404, %{"code" => 10_070}}
+      :patch, ["channels" | _], _ -> {200, %{}}
+    end)
+
+    assert :ok = run(ctx, session)
+    refute_received {:discord, :post, _, _}
+    assert %{status: :scheduled, discord_event_id: nil} = reload(ctx, session)
+  end
+
+  test "postponing a session that has begun ends its event and makes a new one", ctx do
+    session = synced(ctx, session_fixture(ctx.guild, ctx.host)) |> start_now()
+
+    Scheduling.update_session!(
+      session,
+      %{starts_at_local: local_in(3, 18), ends_at_local: local_in(3, 23)},
+      tenant: ctx.guild,
+      authorize?: false
+    )
+
+    stub_rest(fn
+      :patch, _, _ -> {200, %{}}
+      :post, ["guilds" | _], _ -> {200, %{"id" => "501"}}
+    end)
+
+    assert :ok = run(ctx, session)
+    assert_received {:discord, :patch, ["guilds", _, _, "500"], %{"status" => 3}}
+    assert %{discord_event_id: 501, status: :scheduled} = reload(ctx, session)
   end
 
   test "a retry after a failed message doesn't make a second event", ctx do

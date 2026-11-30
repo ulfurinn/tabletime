@@ -13,11 +13,13 @@ defmodule TableTime.Discord.Consumer do
   alias Nostrum.Cache.GuildCache
   alias Nostrum.Snowflake
   alias TableTime.Discord.Commands
+  alias TableTime.Discord.Event
   alias TableTime.Discord.Guilds
   alias TableTime.Discord.Interactions
   alias TableTime.Discord.InterestSync
   alias TableTime.Discord.Permissions
 
+  @event_cancelled 4
   @kinds %{2 => :command, 3 => :component, 4 => :autocomplete, 5 => :modal}
 
   @impl true
@@ -36,6 +38,9 @@ defmodule TableTime.Discord.Consumer do
 
       {:interest, guild_id, event_id} ->
         InterestSync.request(guild_id, event_id)
+
+      {:event_removed, guild_id, event_id} ->
+        Event.removed(guild_id, event_id)
 
       {:interaction, interaction} ->
         Interactions.handle(interaction)
@@ -64,6 +69,12 @@ defmodule TableTime.Discord.Consumer do
   def to_plain({name, event, _}, _lookup)
       when name in [:GUILD_SCHEDULED_EVENT_USER_ADD, :GUILD_SCHEDULED_EVENT_USER_REMOVE],
       do: {:interest, event.guild_id, event.guild_scheduled_event_id}
+
+  def to_plain({:GUILD_SCHEDULED_EVENT_DELETE, event, _}, _lookup),
+    do: {:event_removed, event.guild_id, event.id}
+
+  def to_plain({:GUILD_SCHEDULED_EVENT_UPDATE, %{status: @event_cancelled} = event, _}, _lookup),
+    do: {:event_removed, event.guild_id, event.id}
 
   def to_plain({:INTERACTION_CREATE, %{guild_id: nil}, _}, _lookup), do: :ignore
 

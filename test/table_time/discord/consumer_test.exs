@@ -154,6 +154,22 @@ defmodule TableTime.Discord.ConsumerTest do
     assert to_plain({:GUILD_SCHEDULED_EVENT_USER_REMOVE, event, nil}) == {:interest, 10, 500}
   end
 
+  test "an event being deleted or cancelled" do
+    event = %Guild.ScheduledEvent{id: 500, guild_id: 10, status: 1}
+
+    assert to_plain({:GUILD_SCHEDULED_EVENT_DELETE, event, nil}) == {:event_removed, 10, 500}
+
+    assert to_plain({:GUILD_SCHEDULED_EVENT_UPDATE, %{event | status: 4}, nil}) ==
+             {:event_removed, 10, 500}
+
+    # Edited, begun or ended.
+    for status <- [1, 2, 3],
+        do:
+          assert(
+            to_plain({:GUILD_SCHEDULED_EVENT_UPDATE, %{event | status: status}, nil}) == :ignore
+          )
+  end
+
   test "READY lists the servers" do
     ready = %Ready{guilds: [%Guild.UnavailableGuild{id: 10}, %Guild.UnavailableGuild{id: "11"}]}
     assert to_plain({:READY, ready, nil}) == {:ready, [10, 11]}

@@ -201,7 +201,13 @@ defmodule TableTime.Scheduling.Session do
 
     update :record_discord_ids do
       description "Keeps the IDs of the Discord copies as soon as they exist, so that a retry updates them."
-      accept [:discord_event_id, :discord_message_id, :discord_channel_id]
+
+      accept [
+        :discord_event_id,
+        :discord_event_starts_at,
+        :discord_message_id,
+        :discord_channel_id
+      ]
     end
 
     update :mark_synced do
@@ -366,6 +372,10 @@ defmodule TableTime.Scheduling.Session do
 
     attribute :discord_event_id, :integer do
       public? true
+    end
+
+    attribute :discord_event_starts_at, :utc_datetime do
+      description "The start the Discord event has. Once that has passed, Discord won't move it."
     end
 
     attribute :discord_message_id, :integer do

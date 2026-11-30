@@ -11,6 +11,7 @@ defmodule TableTime.Discord.InterestSync do
 
   alias TableTime.Discord.API
   alias TableTime.Discord.Error
+  alias TableTime.Discord.Event
   alias TableTime.Discord.Identity
   alias TableTime.Scheduling
   alias TableTime.Scheduling.Session
@@ -51,6 +52,18 @@ defmodule TableTime.Discord.InterestSync do
     else
       {:error, %Error{retry_after: seconds}} when is_integer(seconds) -> {:snooze, seconds}
       {:error, %Error{kind: :retry} = error} -> {:error, error}
+      {:error, %Error{} = error} -> event_removed(error, session_id, guild)
+      _ -> :ok
+    end
+  end
+
+  # Deleted on Discord, perhaps while the bot was away.
+  defp event_removed(error, session_id, guild) do
+    with true <- Event.gone?(error),
+         [session] <- sessions(guild, Ash.Query.filter(Session, id == ^session_id)),
+         false <- session.discord_event_id == nil or Event.begun?(session) do
+      Event.cancel_session(session, guild)
+    else
       _ -> :ok
     end
   end

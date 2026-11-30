@@ -21,6 +21,7 @@ defmodule TableTime.Discord.SessionSync do
   alias TableTime.Discord.Announcement
   alias TableTime.Discord.API
   alias TableTime.Discord.Error
+  alias TableTime.Discord.Event
   alias TableTime.Discord.Payloads
   alias TableTime.Scheduling
   alias TableTime.Scheduling.{Session, Venue}
@@ -72,34 +73,17 @@ defmodule TableTime.Discord.SessionSync do
   end
 
   defp sync_event(%{status: :scheduled} = session, guild) do
-    event = Payloads.event(session, guild)
-    # Discord refuses to move an event that has begun.
-    event =
-      if begun?(session),
-        do: Map.drop(event, [:scheduled_start_time, :entity_type, :privacy_level]),
-        else: event
-
-    case API.update_event(guild.discord_id, session.discord_event_id, event) do
-      {:ok, _} -> {:ok, session}
-      {:error, %Error{kind: :gone}} -> sync_event(forget_event(session, guild), guild)
-      {:error, error} -> refused(error, session, guild)
+    cond do
+      not Event.begun?(session) -> update_event(session, guild, Payloads.event(session, guild))
+      begun?(session) -> update_begun_event(session, guild)
+      true -> replace_event(session, guild)
     end
   end
 
   # An event that's over can't be changed, so it's cancelled once and forgotten.
   defp sync_event(%{status: :cancelled, discord_event_id: id} = session, guild) when id != nil do
-    status = if begun?(session), do: @event_completed, else: @event_cancelled
-
-    case API.update_event(guild.discord_id, id, %{status: status}) do
-      {:ok, _} ->
-        {:ok, forget_event(session, guild)}
-
-      {:error, %Error{kind: :gone}} ->
-        {:ok, forget_event(session, guild)}
-
-      {:error, error} ->
-        refused(error, session, guild)
-    end
+    status = if Event.begun?(session), do: @event_completed, else: @event_cancelled
+    end_event(session, guild, status)
   end
 
   # Discord ends the event of a completed session by itself.
@@ -108,14 +92,66 @@ defmodule TableTime.Discord.SessionSync do
   defp create_event(session, guild) do
     case API.create_event(guild.discord_id, Payloads.event(session, guild)) do
       {:ok, %{"id" => id}} ->
-        {:ok, record(session, guild, %{discord_event_id: String.to_integer(id)})}
+        {:ok,
+         record(session, guild, %{
+           discord_event_id: String.to_integer(id),
+           discord_event_starts_at: session.starts_at
+         })}
 
       {:error, error} ->
         refused(error, session, guild)
     end
   end
 
-  defp forget_event(session, guild), do: record(session, guild, %{discord_event_id: nil})
+  defp update_event(session, guild, event) do
+    case API.update_event(guild.discord_id, session.discord_event_id, event) do
+      {:ok, _} ->
+        {:ok, record(session, guild, %{discord_event_starts_at: session.starts_at})}
+
+      {:error, error} ->
+        if Event.gone?(error) do
+          # Deleted on Discord, which cancels the session.
+          Event.cancel_session(session, guild)
+          load(session.id, guild)
+        else
+          refused(error, session, guild)
+        end
+    end
+  end
+
+  # Discord refuses to move an event that has begun.
+  defp update_begun_event(session, guild) do
+    event =
+      session
+      |> Payloads.event(guild)
+      |> Map.drop([:scheduled_start_time, :entity_type, :privacy_level])
+
+    case API.update_event(guild.discord_id, session.discord_event_id, event) do
+      {:ok, _} -> {:ok, session}
+      {:error, error} -> forget_if_gone(error, session, guild)
+    end
+  end
+
+  # Postponed after its event had begun.
+  defp replace_event(session, guild) do
+    case end_event(session, guild, @event_completed) do
+      {:ok, %{discord_event_id: nil} = session} -> create_event(session, guild)
+      other -> other
+    end
+  end
+
+  defp end_event(session, guild, status) do
+    case API.update_event(guild.discord_id, session.discord_event_id, %{status: status}) do
+      {:ok, _} -> {:ok, Event.forget(session, guild)}
+      {:error, error} -> forget_if_gone(error, session, guild)
+    end
+  end
+
+  defp forget_if_gone(error, session, guild) do
+    if Event.gone?(error),
+      do: {:ok, Event.forget(session, guild)},
+      else: refused(error, session, guild)
+  end
 
   defp over?(session), do: DateTime.compare(session.ends_at, DateTime.utc_now()) != :gt
 
