@@ -1,0 +1,162 @@
+defmodule TableTime.Discord.ConsumerTest do
+  use ExUnit.Case, async: true
+
+  import Bitwise
+
+  alias Nostrum.Struct.ApplicationCommandInteractionData, as: Data
+  alias Nostrum.Struct.ApplicationCommandInteractionDataOption, as: Option
+  alias Nostrum.Struct.Component
+  alias Nostrum.Struct.Event.Ready
+  alias Nostrum.Struct.Guild
+  alias Nostrum.Struct.Interaction
+  alias Nostrum.Struct.User
+  alias TableTime.Discord.Consumer
+
+  @cached_guild %Guild{
+    id: 10,
+    owner_id: 99,
+    roles: %{
+      10 => %Guild.Role{id: 10, permissions: 1 <<< 11},
+      20 => %Guild.Role{id: 20, permissions: 1 <<< 33}
+    }
+  }
+
+  defp to_plain(event, guild \\ @cached_guild), do: Consumer.to_plain(event, fn _ -> guild end)
+
+  defp interaction(type, data) do
+    {:INTERACTION_CREATE,
+     %Interaction{
+       id: 1,
+       token: "tok",
+       type: type,
+       guild_id: 10,
+       data: data,
+       member: %Guild.Member{nick: "Kim", roles: [20], user_id: 5},
+       user: %User{id: 5, username: "kim", global_name: "Kim K", avatar: "abc"}
+     }, nil}
+  end
+
+  test "a subcommand, with its options and who used it" do
+    data = %Data{
+      name: "tabletime",
+      options: [
+        %Option{name: "book", type: 1, options: [%Option{name: "venue", type: 3, value: "Café"}]}
+      ]
+    }
+
+    assert {:interaction, interaction} = to_plain(interaction(2, data))
+
+    assert %{
+             id: 1,
+             token: "tok",
+             kind: :command,
+             guild_id: 10,
+             path: ["tabletime", "book"],
+             options: %{"venue" => "Café"}
+           } = interaction
+
+    assert interaction.member == %{
+             discord_id: 5,
+             username: "kim",
+             global_name: "Kim K",
+             avatar: "abc",
+             nick: "Kim",
+             roles: [20],
+             permissions: 1 <<< 11 ||| 1 <<< 33
+           }
+  end
+
+  test "a command without subcommands" do
+    data = %Data{
+      name: "tabletime-setup",
+      options: [%Option{name: "channel", type: 7, value: 700}]
+    }
+
+    assert {:interaction, %{path: ["tabletime-setup"], options: %{"channel" => 700}}} =
+             to_plain(interaction(2, data))
+  end
+
+  test "a command without options" do
+    data = %Data{name: "tabletime", options: [%Option{name: "sessions", type: 1}]}
+
+    assert {:interaction, %{path: ["tabletime", "sessions"], options: %{}}} =
+             to_plain(interaction(2, data))
+  end
+
+  test "autocomplete, with what's being typed" do
+    data = %Data{
+      name: "tabletime",
+      options: [
+        %Option{
+          name: "edit",
+          type: 1,
+          options: [%Option{name: "session", type: 3, value: "ni", focused: true}]
+        }
+      ]
+    }
+
+    assert {:interaction, %{kind: :autocomplete, focused: {"session", "ni"}}} =
+             to_plain(interaction(4, data))
+  end
+
+  test "a button" do
+    assert {:interaction, %{kind: :component, custom_id: "join:1"}} =
+             to_plain(interaction(3, %Data{custom_id: "join:1"}))
+  end
+
+  test "a submitted modal" do
+    data = %Data{
+      custom_id: "book:key",
+      components: [
+        %Component{components: [%Component{custom_id: "title", value: "Night"}]},
+        %Component{components: [%Component{custom_id: "start", value: "fri 19:00"}]}
+      ]
+    }
+
+    assert {:interaction,
+            %{
+              kind: :modal,
+              custom_id: "book:key",
+              fields: %{"title" => "Night", "start" => "fri 19:00"}
+            }} = to_plain(interaction(5, data))
+  end
+
+  test "permissions are unknown while the guild isn't cached" do
+    assert {:interaction, %{member: %{permissions: nil}}} =
+             to_plain(interaction(3, %Data{custom_id: "join:1"}), nil)
+  end
+
+  test "servers coming and going" do
+    guild = %Guild{id: 10, name: "Meeples"}
+
+    assert to_plain({:GUILD_CREATE, guild, nil}) == {:available, %{id: 10, name: "Meeples"}}
+    assert to_plain({:GUILD_AVAILABLE, guild, nil}) == {:available, %{id: 10, name: "Meeples"}}
+
+    assert to_plain({:GUILD_UPDATE, {guild, %{guild | name: "New"}}, nil}) ==
+             {:available, %{id: 10, name: "New"}}
+
+    assert to_plain({:GUILD_DELETE, {guild, false}, nil}) == {:removed, 10}
+  end
+
+  test "an outage isn't a removal" do
+    guild = %Guild{id: 10, name: "Meeples"}
+
+    assert to_plain({:GUILD_DELETE, {guild, true}, nil}) == :ignore
+    assert to_plain({:GUILD_UNAVAILABLE, %Guild.UnavailableGuild{id: 10}, nil}) == :ignore
+    # Not cached: which server it was is unknown until the next READY.
+    assert to_plain({:GUILD_DELETE, {nil, false}, nil}) == :ignore
+  end
+
+  test "READY lists the servers" do
+    ready = %Ready{guilds: [%Guild.UnavailableGuild{id: 10}, %Guild.UnavailableGuild{id: "11"}]}
+    assert to_plain({:READY, ready, nil}) == {:ready, [10, 11]}
+  end
+
+  test "everything else, and interactions outside a server, are ignored" do
+    assert to_plain({:TYPING_START, %{}, nil}) == :ignore
+
+    {name, interaction, state} = interaction(3, %Data{custom_id: "join:1"})
+    assert to_plain({name, %{interaction | guild_id: nil, member: nil}, state}) == :ignore
+    assert Consumer.handle_event({:TYPING_START, %{}, nil}) == :ok
+  end
+end

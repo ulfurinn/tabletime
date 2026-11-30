@@ -1,7 +1,8 @@
 defmodule TableTime.Discord.Consumer do
   @moduledoc """
   Receives Discord gateway events. This is the only module that knows
-  Nostrum's structs: it turns each event into plain data and hands it on.
+  Nostrum's structs: `to_plain/2` turns an event into plain data, and
+  `handle_event/1` hands it on.
 
   Nostrum runs every event in its own task, so events can be handled out of
   order.
@@ -9,6 +10,107 @@ defmodule TableTime.Discord.Consumer do
 
   @behaviour Nostrum.Consumer
 
+  alias Nostrum.Cache.GuildCache
+  alias Nostrum.Snowflake
+  alias TableTime.Discord.Commands
+  alias TableTime.Discord.Guilds
+  alias TableTime.Discord.Permissions
+
+  @kinds %{2 => :command, 3 => :component, 4 => :autocomplete, 5 => :modal}
+
   @impl true
-  def handle_event(_event), do: :ok
+  def handle_event(event) do
+    case to_plain(event, &cached_guild/1) do
+      {:ready, guild_ids} ->
+        Guilds.ready(guild_ids)
+        commands = Application.fetch_env!(:table_time, :discord_commands)
+        Commands.register(commands[:scope], commands[:guild_ids])
+
+      {:available, guild} ->
+        Guilds.available(guild)
+
+      {:removed, guild_id} ->
+        Guilds.removed(guild_id)
+
+      {:interaction, _interaction} ->
+        :ok
+
+      :ignore ->
+        :ok
+    end
+  end
+
+  @doc """
+  The event as plain data. `guild_lookup` gives the cached guild, whose roles
+  a member's permissions are computed from.
+  """
+  def to_plain({:READY, ready, _}, _lookup),
+    do: {:ready, Enum.map(ready.guilds, &Snowflake.cast!(&1.id))}
+
+  def to_plain({name, guild, _}, _lookup) when name in [:GUILD_CREATE, :GUILD_AVAILABLE],
+    do: {:available, %{id: guild.id, name: guild.name}}
+
+  def to_plain({:GUILD_UPDATE, {_old, guild}, _}, _lookup),
+    do: {:available, %{id: guild.id, name: guild.name}}
+
+  # `unavailable` means an outage on Discord's side, not a removal.
+  def to_plain({:GUILD_DELETE, {%{id: id}, false}, _}, _lookup), do: {:removed, id}
+
+  def to_plain({:INTERACTION_CREATE, %{guild_id: nil}, _}, _lookup), do: :ignore
+
+  def to_plain({:INTERACTION_CREATE, %{type: type} = interaction, _}, lookup)
+      when is_map_key(@kinds, type) do
+    data = interaction.data
+    {path, options} = command(data.name, data.options || [])
+
+    {:interaction,
+     %{
+       id: interaction.id,
+       token: interaction.token,
+       kind: @kinds[type],
+       guild_id: interaction.guild_id,
+       path: path,
+       options: Map.new(options, &{&1.name, &1.value}),
+       focused: Enum.find_value(options, &(&1.focused && {&1.name, &1.value})),
+       custom_id: data.custom_id,
+       fields: fields(data.components || []),
+       member: member(interaction, lookup)
+     }}
+  end
+
+  def to_plain(_event, _lookup), do: :ignore
+
+  defp command(name, [%{type: 1} = subcommand]),
+    do: {[name, subcommand.name], subcommand.options || []}
+
+  defp command(name, options), do: {[name], options}
+
+  # A modal's text inputs, each in its own row.
+  defp fields(rows) do
+    for row <- rows, input <- row.components || [], into: %{}, do: {input.custom_id, input.value}
+  end
+
+  defp member(%{member: member, user: user, guild_id: guild_id}, lookup) do
+    %{
+      discord_id: user.id,
+      username: user.username,
+      global_name: user.global_name,
+      avatar: user.avatar,
+      nick: member.nick,
+      roles: member.roles || [],
+      permissions: permissions(user.id, member.roles || [], lookup.(guild_id))
+    }
+  end
+
+  defp permissions(_user_id, _role_ids, nil), do: nil
+
+  defp permissions(user_id, role_ids, guild),
+    do: Permissions.compute(user_id, role_ids, Map.values(guild.roles), guild)
+
+  defp cached_guild(guild_id) do
+    case GuildCache.get(guild_id) do
+      {:ok, guild} -> guild
+      {:error, _} -> nil
+    end
+  end
 end

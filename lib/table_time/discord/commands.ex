@@ -1,0 +1,169 @@
+defmodule TableTime.Discord.Commands do
+  @moduledoc """
+  The slash commands, as data: names, nesting and options, each mapped to an
+  intent. Handlers are chosen by intent and never look at the command's path,
+  so the layout can change here alone. It's provisional until people have used
+  it for a while.
+
+  Registering replaces the whole set, so renamed and removed commands
+  disappear by themselves.
+  """
+
+  require Logger
+
+  alias TableTime.Discord.API
+  alias TableTime.Discord.Permissions
+
+  @type intent :: :setup | :book | :edit | :cancel | :list_sessions
+
+  # Discord's codes.
+  @subcommand 1
+  @string 3
+  @channel 7
+  @text_channel 0
+  @in_servers 0
+
+  @doc "The commands, as Discord's API takes them."
+  @spec definitions() :: [map()]
+  def definitions do
+    for command <- tree() do
+      %{
+        name: command.name,
+        description: command.description,
+        type: 1,
+        contexts: [@in_servers],
+        integration_types: [0],
+        options: options(command)
+      }
+      |> Map.merge(Map.take(command, [:default_member_permissions]))
+    end
+  end
+
+  @doc "The intent of a command's path, e.g. `[\"tabletime\", \"book\"]`."
+  @spec resolve([String.t()]) :: {:ok, intent()} | :error
+  def resolve(path) do
+    Enum.find_value(tree(), :error, fn
+      %{name: name, subcommands: subcommands} ->
+        Enum.find_value(subcommands, &(path == [name, &1.name] && {:ok, &1.intent}))
+
+      %{name: name, intent: intent} ->
+        path == [name] && {:ok, intent}
+    end)
+  end
+
+  @doc """
+  Registers the commands: `:global`, or in each of `guild_ids`, where changes
+  show at once. In the latter case the global set is emptied, so that no
+  command shows twice.
+  """
+  @spec register(:global | :guilds, [integer()]) :: :ok
+  def register(:global, _guild_ids), do: log(API.put_global_commands(definitions()), "globally")
+
+  def register(:guilds, guild_ids) do
+    log(API.put_global_commands([]), "globally")
+
+    for id <- guild_ids,
+        do: log(API.put_guild_commands(id, definitions()), "in server #{id}")
+
+    :ok
+  end
+
+  defp log({:ok, _}, _where), do: :ok
+
+  defp log({:error, error}, where) do
+    Logger.error("Couldn't register slash commands #{where}: #{Exception.message(error)}")
+  end
+
+  defp tree do
+    [
+      %{
+        name: "tabletime",
+        description: "Book and manage game sessions",
+        subcommands: [
+          %{
+            name: "book",
+            intent: :book,
+            description: "Book a session",
+            options: [
+              %{
+                name: "venue",
+                description: "Where; type a new name to add it",
+                type: @string,
+                required: true,
+                autocomplete: true
+              }
+            ]
+          },
+          %{
+            name: "edit",
+            intent: :edit,
+            description: "Change a session you host",
+            options: [
+              session_option("The session to change"),
+              %{
+                name: "venue",
+                description: "Move it to another venue",
+                type: @string,
+                required: false,
+                autocomplete: true
+              }
+            ]
+          },
+          %{
+            name: "cancel",
+            intent: :cancel,
+            description: "Cancel a session you host",
+            options: [session_option("The session to cancel")]
+          },
+          %{
+            name: "sessions",
+            intent: :list_sessions,
+            description: "List the upcoming sessions",
+            options: []
+          }
+        ]
+      },
+      # Separate, because Discord's permission gate works per command.
+      %{
+        name: "tabletime-setup",
+        intent: :setup,
+        description: "Set Table Time up in this server",
+        default_member_permissions: Permissions.manage_guild_flag(),
+        options: [
+          %{
+            name: "channel",
+            description: "Where sessions are posted",
+            type: @channel,
+            required: true,
+            channel_types: [@text_channel]
+          },
+          %{
+            name: "timezone",
+            description: "The server's time zone, e.g. Europe/Stockholm",
+            type: @string,
+            required: true,
+            autocomplete: true
+          }
+        ]
+      }
+    ]
+  end
+
+  defp session_option(description) do
+    %{
+      name: "session",
+      description: description,
+      type: @string,
+      required: true,
+      autocomplete: true
+    }
+  end
+
+  defp options(%{subcommands: subcommands}) do
+    for subcommand <- subcommands do
+      subcommand |> Map.take([:name, :description, :options]) |> Map.put(:type, @subcommand)
+    end
+  end
+
+  defp options(%{options: options}), do: options
+end

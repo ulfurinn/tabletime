@@ -40,6 +40,21 @@ config :table_time, Oban,
        _ -> [default: 10, discord: 5]
      end)
 
+# Where the bot registers its slash commands: globally, or (in dev, where
+# changes should show at once) in each server of DEV_GUILD_IDS.
+default_scope = if config_env() == :dev, do: "guilds", else: "global"
+
+config :table_time, :discord_commands,
+  scope:
+    (case System.get_env("COMMAND_SCOPE", default_scope) do
+       "global" -> :global
+       "guilds" -> :guilds
+     end),
+  guild_ids:
+    System.get_env("DEV_GUILD_IDS", "")
+    |> String.split(",", trim: true)
+    |> Enum.map(&(&1 |> String.trim() |> String.to_integer()))
+
 # Discord application credentials: the prod app in the cluster, the dev app
 # locally. Never use the prod token locally (see the README). Tests use fixed
 # values from config/test.exs and stub Discord.

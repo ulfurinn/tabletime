@@ -12,7 +12,11 @@ defmodule TableTime.RuntimeConfigTest do
 
   defp prod_config(env) do
     env = Map.merge(@prod_env, env)
-    vars = Map.keys(env) ++ ~w(BOT_ENABLED PHX_ALLOWED_HOSTS DATABASE_CA_CERT)
+
+    vars =
+      Map.keys(env) ++
+        ~w(BOT_ENABLED COMMAND_SCOPE DEV_GUILD_IDS PHX_ALLOWED_HOSTS DATABASE_CA_CERT)
+
     saved = Map.new(vars, &{&1, System.get_env(&1)})
 
     try do
@@ -38,6 +42,17 @@ defmodule TableTime.RuntimeConfigTest do
       config = prod_config(%{"BOT_ENABLED" => "true"})
       assert config[:bot_enabled?]
       assert config[Oban][:queues] == [discord: 5]
+    end
+  end
+
+  describe "slash commands" do
+    test "are global by default" do
+      assert prod_config(%{})[:discord_commands] == [scope: :global, guild_ids: []]
+    end
+
+    test "can be registered per server" do
+      config = prod_config(%{"COMMAND_SCOPE" => "guilds", "DEV_GUILD_IDS" => "1, 2"})
+      assert config[:discord_commands] == [scope: :guilds, guild_ids: [1, 2]]
     end
   end
 
