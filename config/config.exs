@@ -114,6 +114,18 @@ config :logger, :default_formatter,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+# Nostrum holds the Discord gateway connection. No voice, and only the guild
+# cache: it has the roles that members' permissions are computed from.
+config :nostrum,
+  ffmpeg: nil,
+  youtubedl: nil,
+  streamlink: nil,
+  caches: %{
+    members: Nostrum.Cache.MemberCache.NoOp,
+    users: Nostrum.Cache.UserCache.NoOp,
+    presences: Nostrum.Cache.PresenceCache.NoOp
+  }
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"

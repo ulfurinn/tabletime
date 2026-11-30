@@ -7,6 +7,9 @@ defmodule TableTime.Application do
 
   @impl true
   def start(_type, _args) do
+    discord_token = Application.get_env(:table_time, :discord, [])[:token]
+    bot_enabled? = Application.get_env(:table_time, :bot_enabled?, false)
+
     children = [
       TableTimeWeb.Telemetry,
       TableTime.Repo,
@@ -22,6 +25,7 @@ defmodule TableTime.Application do
       {Phoenix.PubSub, name: TableTime.PubSub},
       TableTimeWeb.Endpoint,
       {AshAuthentication.Supervisor, [otp_app: :table_time]}
+      | TableTime.Discord.Bot.children(bot_enabled?, discord_token)
     ]
 
     # See https://elixir.hexdocs.pm/Supervisor.html

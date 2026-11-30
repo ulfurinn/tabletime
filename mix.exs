@@ -43,7 +43,10 @@ defmodule TableTime.MixProject do
     [
       {:tz, "~> 0.28.4"},
       {:simple_sat, "~> 0.1"},
-      {:sourceror, "~> 1.8", only: [:dev, :test]},
+      # Pinned to master: the last release (0.10) predates Elixir 1.20 and
+      # `Nostrum.Bot`. Only the gateway is used; REST goes through Req.
+      {:nostrum, github: "Kraigie/nostrum", ref: "2753431569411f539a0252dcf232e0639098e655"},
+      {:sourceror, "~> 1.8"},
       {:oban, "~> 2.0"},
       {:ash_authentication_phoenix, "~> 2.0"},
       {:ash_authentication, "~> 4.0"},
