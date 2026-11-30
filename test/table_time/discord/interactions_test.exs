@@ -204,7 +204,7 @@ defmodule TableTime.Discord.InteractionsTest do
 
     log =
       capture_log(fn ->
-        assert text(interact(interaction)) == "Something went wrong. Try again."
+        assert text(interact_failing(interaction)) == "Something went wrong. Try again."
       end)
 
     assert log =~ "Interaction failed"

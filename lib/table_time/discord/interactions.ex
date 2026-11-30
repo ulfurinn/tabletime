@@ -20,13 +20,21 @@ defmodule TableTime.Discord.Interactions do
   @not_set_up "Table Time isn't set up here yet. Someone with Manage Server can run /tabletime-setup."
 
   @intents %{
-    setup: Handlers.Setup
+    setup: Handlers.Setup,
+    book: Handlers.Book,
+    edit: Handlers.Edit,
+    cancel: Handlers.Cancel,
+    list_sessions: Handlers.Sessions
   }
 
   # Buttons and forms, by what their custom ID starts with.
   @components %{
     "join" => Handlers.Participation,
-    "leave" => Handlers.Participation
+    "leave" => Handlers.Participation,
+    "form" => Handlers.Form,
+    "retry" => Handlers.Form,
+    "confirm" => Handlers.Form,
+    "discard" => Handlers.Form
   }
 
   @spec handle(map()) :: :ok

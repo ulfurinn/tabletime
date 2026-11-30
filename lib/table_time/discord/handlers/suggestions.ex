@@ -1,0 +1,49 @@
+defmodule TableTime.Discord.Handlers.Suggestions do
+  @moduledoc "Autocomplete for the venue and session options."
+
+  alias TableTime.Discord.Payloads
+  alias TableTime.Discord.Response
+  alias TableTime.Scheduling
+
+  @max 25
+
+  def handle(%{focused: {"venue", typed}}, context),
+    do: Response.choices(venues(String.trim(typed || ""), context))
+
+  def handle(%{focused: {"session", typed}}, context),
+    do: Response.choices(sessions(String.downcase(typed || ""), context))
+
+  def handle(_interaction, _context), do: Response.choices([])
+
+  defp venues(typed, context) do
+    wanted = String.downcase(typed)
+
+    venues =
+      [query: [sort: [name: :asc]]]
+      |> Keyword.merge(opts(context))
+      |> Scheduling.list_venues!()
+      |> Enum.filter(&String.contains?(String.downcase(&1.name), wanted))
+
+    known? = typed == "" or Enum.any?(venues, &(String.downcase(&1.name) == wanted))
+    existing = for venue <- venues, do: {venue.name, "id:#{venue.id}"}
+
+    if known?, do: existing, else: Enum.take(existing, @max - 1) ++ [addition(typed)]
+  end
+
+  defp addition(typed) do
+    name = Payloads.truncate(typed, 90)
+    {"Add “#{name}”", name}
+  end
+
+  defp sessions(wanted, %{guild: guild, actor: actor} = context) do
+    context
+    |> opts()
+    |> Scheduling.list_upcoming_sessions!()
+    |> Stream.filter(&String.contains?(String.downcase(&1.title), wanted))
+    |> Stream.filter(&Ash.can?({&1, :update}, actor, tenant: guild))
+    |> Enum.take(@max)
+    |> Enum.map(&{"#{TableTimeWeb.TimeFormat.range(&1, nil)} · #{&1.title}", &1.id})
+  end
+
+  defp opts(%{guild: guild, actor: actor}), do: [actor: actor, tenant: guild]
+end

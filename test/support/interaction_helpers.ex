@@ -65,8 +65,15 @@ defmodule TableTime.InteractionHelpers do
     )
   end
 
-  @doc "Handles the interaction and returns the one answer it got."
+  @doc "Handles the interaction, which mustn't crash, and returns the one answer it got."
   def interact(interaction) do
+    response = interact_failing(interaction)
+    refute text(response) == "Something went wrong. Try again."
+    response
+  end
+
+  @doc "Like `interact/1`, for a handler that may crash."
+  def interact_failing(interaction) do
     assert :ok = Interactions.handle(interaction)
     assert_received {:discord, :post, ["interactions", "1", "tok", "callback"], response}
     refute_received {:discord, :post, ["interactions" | _], _}

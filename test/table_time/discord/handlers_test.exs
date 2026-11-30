@@ -1,0 +1,375 @@
+defmodule TableTime.Discord.HandlersTest do
+  use TableTime.DataCase, async: true
+
+  import Bitwise
+  import TableTime.DiscordStub
+  import TableTime.Fixtures
+  import TableTime.InteractionHelpers
+
+  alias TableTime.Scheduling
+  alias TableTime.Scheduling.LateWarning
+
+  @expired "That form expired. Run the command again."
+
+  setup do
+    stub_rest(fn :post, ["interactions" | _], _ -> {204, nil} end)
+    guild = set_up_guild_fixture(%{default_timezone: "Europe/Stockholm"})
+    host = member_fixture(guild)
+    venue = venue_fixture(guild, %{name: "Game Café"})
+    %{guild: guild, host: host, venue: venue, member: member_of(host)}
+  end
+
+  defp book_form(ctx, venue) do
+    interact(command(ctx.guild, ["tabletime", "book"], %{"venue" => venue}, ctx.member))
+  end
+
+  defp submit(ctx, form, fields, member \\ nil) do
+    fields = Map.merge(inputs(form), fields)
+    interact(modal(ctx.guild, form["data"]["custom_id"], fields, member || ctx.member))
+  end
+
+  defp press(ctx, response, label, member \\ nil) do
+    interact(component(ctx.guild, buttons(response)[label], member || ctx.member))
+  end
+
+  defp sessions(ctx),
+    do: Scheduling.list_sessions!(tenant: ctx.guild, authorize?: false, load: [:venue])
+
+  defp venues(ctx),
+    do: Scheduling.list_venues!(tenant: ctx.guild, authorize?: false) |> Enum.map(& &1.name)
+
+  defp iso(naive), do: Calendar.strftime(naive, "%Y-%m-%d %H:%M")
+
+  defp hours_from_now(hours) do
+    DateTime.utc_now()
+    |> DateTime.shift_zone!("Europe/Stockholm")
+    |> DateTime.add(hours * 3600)
+    |> DateTime.to_naive()
+    |> NaiveDateTime.truncate(:second)
+    |> Map.put(:second, 0)
+  end
+
+  defp fields(attrs \\ %{}) do
+    Enum.into(attrs, %{
+      "title" => "Friday games",
+      "start" => iso(local_in(7, 19)),
+      "end" => "23:00",
+      "capacity" => "",
+      "notes" => ""
+    })
+  end
+
+  describe "/tabletime book" do
+    test "opens a form, and books what's typed in it", ctx do
+      form = book_form(ctx, "id:#{ctx.venue.id}")
+      assert form["type"] == 9
+      assert Map.keys(inputs(form)) == ~w(capacity end notes start title)
+
+      response = submit(ctx, form, fields(%{"capacity" => "4", "notes" => "Bring snacks"}))
+
+      assert [session] = sessions(ctx)
+      assert session.title == "Friday games"
+      assert session.host_id == ctx.host.id
+      assert session.venue_id == ctx.venue.id
+      assert session.capacity == 4
+      assert session.description == "Bring snacks"
+      assert session.timezone == "Europe/Stockholm"
+
+      assert TableTimeWeb.TimeFormat.to_local(session.starts_at, session.timezone) ==
+               local_in(7, 19)
+
+      assert text(response) =~ "Friday games"
+      assert text(response) =~ "<t:#{DateTime.to_unix(session.starts_at)}:F>"
+    end
+
+    test "a new venue is added", ctx do
+      submit(ctx, book_form(ctx, "Kim's place"), fields())
+
+      assert [%{venue: %{name: "Kim's place"}}] = sessions(ctx)
+    end
+
+    test "a venue typed in full is the existing one, whatever its case", ctx do
+      submit(ctx, book_form(ctx, " game café "), fields())
+
+      assert [%{venue_id: venue_id}] = sessions(ctx)
+      assert venue_id == ctx.venue.id
+    end
+
+    test "a venue isn't added when the session isn't booked", ctx do
+      response = submit(ctx, book_form(ctx, "New place"), fields(%{"start" => "soon"}))
+      assert text(response) =~ "fri 19:00"
+
+      past = iso(local_in(-2, 19))
+      response = submit(ctx, book_form(ctx, "New place"), fields(%{"start" => past}))
+      assert text(response) == "Start must be in the future."
+
+      assert venues(ctx) == ["Game Café"]
+      assert sessions(ctx) == []
+    end
+
+    test "another server's venue is out of reach", ctx do
+      theirs = venue_fixture(guild_fixture())
+      response = submit(ctx, book_form(ctx, "id:#{theirs.id}"), fields())
+
+      assert text(response) =~ "venue"
+      assert sessions(ctx) == []
+    end
+
+    test "mistakes come back with the reason and the typed text", ctx do
+      form = book_form(ctx, "New place")
+      response = submit(ctx, form, fields(%{"capacity" => "many", "notes" => "Typed a lot"}))
+      assert text(response) =~ "Capacity"
+
+      again = press(ctx, response, "Try again")
+      assert again["type"] == 9
+      assert %{"capacity" => "many", "notes" => "Typed a lot"} = inputs(again)
+
+      submit(ctx, again, %{"capacity" => "3"})
+      assert [%{capacity: 3, venue: %{name: "New place"}}] = sessions(ctx)
+    end
+
+    test "an end before the start, and a skipped hour, come back too", ctx do
+      ends = iso(local_in(6, 19))
+      response = submit(ctx, book_form(ctx, "X"), fields(%{"end" => ends}))
+      assert text(response) == "End must be after the start."
+      assert buttons(response)["Try again"]
+
+      response = submit(ctx, book_form(ctx, "X"), fields(%{"start" => "2027-03-28 02:30"}))
+      assert text(response) =~ "clocks"
+      assert buttons(response)["Try again"]
+    end
+
+    test "submitting the same form twice books once", ctx do
+      form = book_form(ctx, "X")
+      submit(ctx, form, fields())
+
+      assert text(submit(ctx, form, fields())) == @expired
+      assert [_] = sessions(ctx)
+    end
+
+    test "someone else can't submit the form", ctx do
+      form = book_form(ctx, "X")
+      other = member_of(member_fixture(ctx.guild))
+
+      assert text(submit(ctx, form, fields(), other)) == @expired
+      assert sessions(ctx) == []
+    end
+
+    test "venues are suggested, with a way to add what's typed", ctx do
+      venue_fixture(guild_fixture(), %{name: "Game elsewhere"})
+
+      suggest = fn typed ->
+        path = ["tabletime", "book"]
+        choices(interact(autocomplete(ctx.guild, path, {"venue", typed}, ctx.member)))
+      end
+
+      assert suggest.("") == [%{"name" => "Game Café", "value" => "id:#{ctx.venue.id}"}]
+
+      assert suggest.("game") == [
+               %{"name" => "Game Café", "value" => "id:#{ctx.venue.id}"},
+               %{"name" => "Add “game”", "value" => "game"}
+             ]
+
+      assert [%{"value" => "id:" <> _}] = suggest.("game café")
+
+      long = String.duplicate("x", 150)
+      assert [%{"name" => name, "value" => value}] = suggest.(long)
+      assert String.length(name) <= 100 and String.length(value) <= 100
+    end
+  end
+
+  describe "/tabletime edit" do
+    setup ctx do
+      %{session: session_fixture(ctx.guild, ctx.host, %{venue_id: ctx.venue.id, capacity: 5})}
+    end
+
+    defp edit_form(ctx, opts \\ %{}, member \\ nil) do
+      options = Enum.into(opts, %{"session" => ctx.session.id})
+      interact(command(ctx.guild, ["tabletime", "edit"], options, member || ctx.member))
+    end
+
+    defp soon(ctx) do
+      now = DateTime.utc_now() |> DateTime.truncate(:second) |> Map.put(:second, 0)
+
+      Ash.Seed.update!(ctx.session, %{
+        starts_at: DateTime.add(now, 6 * 3600),
+        ends_at: DateTime.add(now, 9 * 3600)
+      })
+    end
+
+    defp reload(ctx), do: Ash.reload!(ctx.session, tenant: ctx.guild, authorize?: false)
+
+    test "the form is prefilled, and submitting it unchanged changes nothing", ctx do
+      form = edit_form(ctx)
+
+      assert %{"title" => "Game night", "capacity" => "5", "end" => "23:00"} = inputs(form)
+      submit(ctx, form, %{})
+
+      assert Map.take(reload(ctx), [:title, :starts_at, :ends_at, :capacity, :venue_id]) ==
+               Map.take(ctx.session, [:title, :starts_at, :ends_at, :capacity, :venue_id])
+    end
+
+    test "changes are applied, and cleared fields are cleared", ctx do
+      response = submit(ctx, edit_form(ctx), %{"title" => "Renamed", "capacity" => ""})
+
+      assert text(response) =~ "Renamed"
+      assert %{title: "Renamed", capacity: nil} = reload(ctx)
+    end
+
+    test "the venue can be moved", ctx do
+      submit(ctx, edit_form(ctx, %{"venue" => "Elsewhere"}), %{})
+      assert Ash.load!(reload(ctx), :venue, authorize?: false).venue.name == "Elsewhere"
+    end
+
+    test "notes too long for a form are left alone", ctx do
+      notes = String.duplicate("n", 4500)
+      Ash.Seed.update!(ctx.session, %{description: notes})
+
+      form = edit_form(ctx)
+      refute Map.has_key?(inputs(form), "notes")
+      submit(ctx, form, %{"title" => "Renamed"})
+
+      assert %{title: "Renamed", description: ^notes} = reload(ctx)
+    end
+
+    test "only the host and moderators may", ctx do
+      assert text(edit_form(ctx, %{}, discord_member())) == "You're not allowed to do that."
+
+      moderator = discord_member(%{permissions: 1 <<< 33})
+      submit(ctx, edit_form(ctx, %{}, moderator), %{"title" => "Moderated"}, moderator)
+      assert reload(ctx).title == "Moderated"
+    end
+
+    test "an unknown session says so", ctx do
+      assert text(edit_form(ctx, %{"session" => "typed text"})) =~ "Pick a session"
+      assert text(edit_form(ctx, %{"session" => Ash.UUID.generate()})) =~ "Pick a session"
+
+      other = set_up_guild_fixture()
+      theirs = session_fixture(other, member_fixture(other))
+      assert text(edit_form(ctx, %{"session" => theirs.id})) =~ "Pick a session"
+    end
+
+    test "a late change asks first, and is made once confirmed", ctx do
+      soon(ctx)
+      later = hours_from_now(8)
+
+      response = submit(ctx, edit_form(ctx), %{"start" => iso(later), "end" => "+3h"})
+      assert text(response) =~ LateWarning.text()
+      refute reload(ctx).late_announcement_pending?
+
+      confirmed = press(ctx, response, "Change it anyway")
+      assert confirmed["type"] == 7
+      assert reload(ctx).late_announcement_pending?
+
+      assert text(press(ctx, response, "Change it anyway")) == @expired
+    end
+
+    test "a late move to a new venue asks before adding it", ctx do
+      soon(ctx)
+      response = submit(ctx, edit_form(ctx, %{"venue" => "Elsewhere"}), %{})
+
+      assert text(response) =~ LateWarning.text()
+      assert venues(ctx) == ["Game Café"]
+    end
+
+    test "a late change can be dropped", ctx do
+      soon(ctx)
+
+      response =
+        submit(ctx, edit_form(ctx), %{"start" => iso(hours_from_now(8)), "end" => "+3h"})
+
+      dropped = press(ctx, response, "Discard")
+
+      assert dropped["type"] == 7
+      refute reload(ctx).late_announcement_pending?
+      assert text(press(ctx, response, "Change it anyway")) == @expired
+    end
+
+    test "other edits close to the start don't ask", ctx do
+      soon(ctx)
+      submit(ctx, edit_form(ctx), %{"title" => "Renamed"})
+      assert reload(ctx).title == "Renamed"
+    end
+
+    test "only sessions one may change are suggested", ctx do
+      mine = ctx.session
+      other = session_fixture(ctx.guild, member_fixture(ctx.guild), %{title: "Not mine"})
+
+      suggest = fn member, typed ->
+        path = ["tabletime", "edit"]
+        choices = choices(interact(autocomplete(ctx.guild, path, {"session", typed}, member)))
+        Enum.map(choices, & &1["value"])
+      end
+
+      assert suggest.(ctx.member, "") == [mine.id]
+      assert suggest.(ctx.member, "GAME") == [mine.id]
+      assert suggest.(ctx.member, "zzz") == []
+      assert suggest.(discord_member(), "") == []
+
+      moderator = discord_member(%{permissions: 1 <<< 33})
+      assert Enum.sort(suggest.(moderator, "")) == Enum.sort([mine.id, other.id])
+    end
+  end
+
+  describe "/tabletime cancel" do
+    setup ctx do
+      %{session: session_fixture(ctx.guild, ctx.host, %{venue_id: ctx.venue.id})}
+    end
+
+    defp cancel(ctx, member \\ nil) do
+      options = %{"session" => ctx.session.id}
+      interact(command(ctx.guild, ["tabletime", "cancel"], options, member || ctx.member))
+    end
+
+    test "asks first", ctx do
+      response = cancel(ctx)
+      assert text(response) =~ "Game night"
+      refute text(response) =~ LateWarning.text()
+      assert reload(ctx).status == :scheduled
+
+      press(ctx, response, "Yes, cancel it")
+      assert reload(ctx).status == :cancelled
+    end
+
+    test "warns when it's late", ctx do
+      soon(ctx)
+      assert text(cancel(ctx)) =~ LateWarning.text()
+    end
+
+    test "can be kept", ctx do
+      press(ctx, cancel(ctx), "Keep it")
+      assert reload(ctx).status == :scheduled
+    end
+
+    test "only the host and moderators may", ctx do
+      assert text(cancel(ctx, discord_member())) == "You're not allowed to do that."
+    end
+
+    test "a session cancelled meanwhile says so", ctx do
+      response = cancel(ctx)
+      Scheduling.cancel_session!(ctx.session, tenant: ctx.guild, authorize?: false)
+      assert is_binary(text(press(ctx, response, "Yes, cancel it")))
+    end
+  end
+
+  describe "/tabletime sessions" do
+    defp list(ctx),
+      do: text(interact(command(ctx.guild, ["tabletime", "sessions"], %{}, ctx.member)))
+
+    test "lists this server's upcoming sessions", ctx do
+      session = session_fixture(ctx.guild, ctx.host, %{title: "Mine", venue_id: ctx.venue.id})
+      other = guild_fixture()
+      session_fixture(other, member_fixture(other), %{title: "Theirs"})
+
+      list = list(ctx)
+      assert list =~ "Mine"
+      assert list =~ "<t:#{DateTime.to_unix(session.starts_at)}:F>"
+      assert list =~ "Game Café"
+      refute list =~ "Theirs"
+    end
+
+    test "says when there are none", ctx do
+      assert list(ctx) =~ "No upcoming sessions"
+    end
+  end
+end
