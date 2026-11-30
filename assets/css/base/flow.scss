@@ -15,7 +15,10 @@ $elements: "p, ul, ol, dl, blockquote, figure, pre, table, hr, address, details,
 $headings: "h1, h2, h3, h4, h5, h6";
 
 @layer base {
-  :where(* + :is(#{$elements})) {
+  // Both ways round: whatever follows a text block needs the gap too, such as
+  // a button after a paragraph. The paragraph is trimmed to its baseline, so
+  // without it the descenders would run into the button.
+  :where(* + :is(#{$elements}), :is(#{$elements}) + *) {
     margin-block-start: var(--flow-space, 1lh);
   }
 
@@ -24,7 +27,7 @@ $headings: "h1, h2, h3, h4, h5, h6";
     margin-block-start: var(--flow-space-heading, calc(1em + 1lh));
   }
 
-  :where(:is(#{$headings}) + :is(#{$elements})) {
+  :where(:is(#{$headings}) + *) {
     margin-block-start: var(--flow-space-after-heading, 0.75lh);
   }
 
