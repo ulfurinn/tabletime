@@ -1,0 +1,146 @@
+defmodule TableTime.Scheduling.Session do
+  @moduledoc """
+  An evening of games in one guild: a host, a venue, a start and an end. It's
+  the source of truth the Discord event and the calendar feeds are copied
+  from.
+
+  Times are stored in UTC together with the IANA time zone they were booked
+  in. Forms work in wall-clock time (`starts_at_local` / `ends_at_local`).
+  """
+
+  use Ash.Resource,
+    otp_app: :table_time,
+    domain: TableTime.Scheduling,
+    data_layer: AshPostgres.DataLayer
+
+  alias TableTime.Scheduling.Changes
+
+  postgres do
+    table "sessions"
+    repo TableTime.Repo
+
+    custom_indexes do
+      index [:guild_id, :starts_at]
+    end
+
+    references do
+      reference :guild, on_delete: :delete
+      reference :venue, on_delete: :restrict
+      reference :host, on_delete: :restrict
+    end
+  end
+
+  actions do
+    defaults [:read]
+
+    create :create do
+      primary? true
+      accept [:title, :description, :capacity, :planned_games, :timezone]
+
+      argument :venue_id, :uuid, allow_nil?: false
+      argument :starts_at_local, :naive_datetime, allow_nil?: false
+      argument :ends_at_local, :naive_datetime, allow_nil?: false
+
+      change relate_actor(:host)
+      change manage_relationship(:venue_id, :venue, type: :append_and_remove)
+      change Changes.DefaultTimezone
+      validate {TableTime.Validations.TimeZone, attribute: :timezone}
+      change Changes.SetTimesFromLocal
+
+      validate compare(:starts_at, greater_than: &DateTime.utc_now/0),
+        message: "must be in the future"
+
+      validate compare(:ends_at, greater_than: :starts_at), message: "must be after the start"
+    end
+
+    update :update do
+      primary? true
+      require_atomic? false
+      accept [:title, :description, :capacity, :planned_games, :timezone]
+
+      argument :venue_id, :uuid
+      argument :starts_at_local, :naive_datetime
+      argument :ends_at_local, :naive_datetime
+
+      change manage_relationship(:venue_id, :venue, type: :append_and_remove)
+      validate {TableTime.Validations.TimeZone, attribute: :timezone}
+      change Changes.SetTimesFromLocal
+
+      validate compare(:starts_at, greater_than: &DateTime.utc_now/0),
+        message: "must be in the future",
+        where: [changing(:starts_at)]
+
+      validate compare(:ends_at, greater_than: :starts_at), message: "must be after the start"
+    end
+  end
+
+  multitenancy do
+    strategy :attribute
+    attribute :guild_id
+  end
+
+  attributes do
+    uuid_v7_primary_key :id
+
+    attribute :title, :string do
+      allow_nil? false
+      public? true
+      constraints trim?: true, min_length: 1, max_length: 100
+    end
+
+    attribute :description, :string do
+      public? true
+    end
+
+    attribute :starts_at, :utc_datetime do
+      allow_nil? false
+      public? true
+    end
+
+    attribute :ends_at, :utc_datetime do
+      allow_nil? false
+      public? true
+    end
+
+    attribute :timezone, :string do
+      description "The IANA time zone the session was booked in."
+      allow_nil? false
+      public? true
+    end
+
+    attribute :capacity, :integer do
+      description "How many can join; no limit when empty."
+      public? true
+      constraints min: 1
+    end
+
+    attribute :planned_games, {:array, :string} do
+      allow_nil? false
+      default []
+      public? true
+    end
+
+    attribute :series_id, :uuid do
+      description "The recurring series this occurrence belongs to (ULF-58)."
+      public? true
+    end
+
+    timestamps()
+  end
+
+  relationships do
+    belongs_to :guild, TableTime.Scheduling.Guild do
+      allow_nil? false
+    end
+
+    belongs_to :host, TableTime.Accounts.User do
+      allow_nil? false
+      public? true
+    end
+
+    belongs_to :venue, TableTime.Scheduling.Venue do
+      allow_nil? false
+      public? true
+    end
+  end
+end

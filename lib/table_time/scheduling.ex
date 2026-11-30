@@ -17,5 +17,18 @@ defmodule TableTime.Scheduling do
       define :update_guild_settings, action: :update_settings
       define :rotate_guild_ics_token, action: :rotate_ics_token
     end
+
+    resource TableTime.Scheduling.Venue do
+      define :create_venue, action: :create
+      define :update_venue, action: :update
+      define :list_venues, action: :read
+    end
+
+    resource TableTime.Scheduling.Session do
+      define :create_session, action: :create
+      define :update_session, action: :update
+      define :get_session, action: :read, get_by: [:id]
+      define :list_sessions, action: :read
+    end
   end
 end

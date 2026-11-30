@@ -47,4 +47,33 @@ defmodule TableTime.Fixtures do
     membership_fixture(user, guild, membership_attrs)
     user
   end
+
+  def venue_fixture(guild, attrs \\ %{}) do
+    Scheduling.create_venue!(Enum.into(attrs, %{name: "Game café"}),
+      tenant: guild,
+      authorize?: false
+    )
+  end
+
+  @doc "Wall-clock time `days` from now at `hour`:00, for `*_local` arguments."
+  def local_in(days, hour \\ 19) do
+    Date.utc_today() |> Date.add(days) |> NaiveDateTime.new!(Time.new!(hour, 0, 0))
+  end
+
+  def session_fixture(guild, host, attrs \\ %{}) do
+    attrs = Map.new(attrs)
+    venue_id = Map.get_lazy(attrs, :venue_id, fn -> venue_fixture(guild).id end)
+
+    Scheduling.create_session!(
+      Enum.into(attrs, %{
+        title: "Game night",
+        venue_id: venue_id,
+        starts_at_local: local_in(7, 18),
+        ends_at_local: local_in(7, 23)
+      }),
+      actor: host,
+      tenant: guild,
+      authorize?: false
+    )
+  end
 end
