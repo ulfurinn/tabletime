@@ -130,7 +130,23 @@ if config_env() == :prod do
     |> String.split(",", trim: true)
     |> Enum.map(&String.trim/1)
 
-  config :table_time, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
+  # Nodes find each other through a headless Service over all pods. They're
+  # named table_time@<pod IP> (rel/env.sh.eex) and share RELEASE_COOKIE.
+  topologies =
+    case System.get_env("CLUSTER_SERVICE") do
+      nil ->
+        []
+
+      service ->
+        [
+          k8s: [
+            strategy: Cluster.Strategy.Kubernetes.DNS,
+            config: [service: service, application_name: "table_time"]
+          ]
+        ]
+    end
+
+  config :table_time, :cluster_topologies, topologies
 
   config :table_time, TableTimeWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],

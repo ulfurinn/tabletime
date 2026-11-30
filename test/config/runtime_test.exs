@@ -15,7 +15,7 @@ defmodule TableTime.RuntimeConfigTest do
 
     vars =
       Map.keys(env) ++
-        ~w(BOT_ENABLED COMMAND_SCOPE DEV_GUILD_IDS PHX_ALLOWED_HOSTS DATABASE_CA_CERT)
+        ~w(BOT_ENABLED CLUSTER_SERVICE COMMAND_SCOPE DEV_GUILD_IDS PHX_ALLOWED_HOSTS DATABASE_CA_CERT)
 
     saved = Map.new(vars, &{&1, System.get_env(&1)})
 
@@ -53,6 +53,21 @@ defmodule TableTime.RuntimeConfigTest do
     test "can be registered per server" do
       config = prod_config(%{"COMMAND_SCOPE" => "guilds", "DEV_GUILD_IDS" => "1, 2"})
       assert config[:discord_commands] == [scope: :guilds, guild_ids: [1, 2]]
+    end
+  end
+
+  describe "clustering" do
+    test "finds the other pods through the headless service" do
+      config = prod_config(%{"CLUSTER_SERVICE" => "tabletime-headless"})
+
+      assert [k8s: topology] = config[:cluster_topologies]
+      assert topology[:strategy] == Cluster.Strategy.Kubernetes.DNS
+      assert topology[:config][:service] == "tabletime-headless"
+      assert topology[:config][:application_name] == "table_time"
+    end
+
+    test "is off without a service" do
+      assert prod_config(%{})[:cluster_topologies] == []
     end
   end
 

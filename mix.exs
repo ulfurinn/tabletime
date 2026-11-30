@@ -72,7 +72,7 @@ defmodule TableTime.MixProject do
       {:telemetry_poller, "~> 1.0"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
-      {:dns_cluster, "~> 0.2.0"},
+      {:libcluster, "~> 3.6"},
       {:bandit, "~> 1.5"}
     ]
   end
