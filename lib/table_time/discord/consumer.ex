@@ -14,6 +14,7 @@ defmodule TableTime.Discord.Consumer do
   alias Nostrum.Snowflake
   alias TableTime.Discord.Commands
   alias TableTime.Discord.Guilds
+  alias TableTime.Discord.Interactions
   alias TableTime.Discord.Permissions
 
   @kinds %{2 => :command, 3 => :component, 4 => :autocomplete, 5 => :modal}
@@ -32,8 +33,8 @@ defmodule TableTime.Discord.Consumer do
       {:removed, guild_id} ->
         Guilds.removed(guild_id)
 
-      {:interaction, _interaction} ->
-        :ok
+      {:interaction, interaction} ->
+        Interactions.handle(interaction)
 
       :ignore ->
         :ok
