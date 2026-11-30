@@ -7,7 +7,8 @@ defmodule TableTime.Scheduling.Venue do
   use Ash.Resource,
     otp_app: :table_time,
     domain: TableTime.Scheduling,
-    data_layer: AshPostgres.DataLayer
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
 
   postgres do
     table "venues"
@@ -39,6 +40,16 @@ defmodule TableTime.Scheduling.Venue do
   # Attribute multitenancy: every row carries `guild_id`, Ash fills it in from
   # the tenant on create, filters every query by it, and refuses queries
   # without a tenant.
+  policies do
+    policy always() do
+      authorize_if TableTime.Scheduling.Checks.GuildMember
+    end
+
+    policy action_type([:update, :destroy]) do
+      authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
+    end
+  end
+
   multitenancy do
     strategy :attribute
     attribute :guild_id

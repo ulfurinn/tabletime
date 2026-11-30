@@ -7,7 +7,8 @@ defmodule TableTime.Scheduling.Participant do
   use Ash.Resource,
     otp_app: :table_time,
     domain: TableTime.Scheduling,
-    data_layer: AshPostgres.DataLayer
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
 
   postgres do
     table "participants"
@@ -39,6 +40,17 @@ defmodule TableTime.Scheduling.Participant do
     destroy :leave do
       require_atomic? false
       change TableTime.Scheduling.Changes.RequestSessionSync
+    end
+  end
+
+  policies do
+    policy always() do
+      authorize_if TableTime.Scheduling.Checks.GuildMember
+    end
+
+    policy action(:leave) do
+      authorize_if expr(user_id == ^actor(:id))
+      authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
     end
   end
 

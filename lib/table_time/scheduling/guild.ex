@@ -7,7 +7,8 @@ defmodule TableTime.Scheduling.Guild do
   use Ash.Resource,
     otp_app: :table_time,
     domain: TableTime.Scheduling,
-    data_layer: AshPostgres.DataLayer
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
 
   postgres do
     table "guilds"
@@ -35,6 +36,18 @@ defmodule TableTime.Scheduling.Guild do
       require_atomic? false
       change set_attribute(:ics_token, &TableTime.RandomToken.generate/0)
     end
+  end
+
+  policies do
+    policy action_type(:read) do
+      authorize_if expr(exists(memberships, user_id == ^actor(:id)))
+    end
+
+    policy action([:update_settings, :rotate_ics_token]) do
+      authorize_if expr(exists(memberships, user_id == ^actor(:id) and manage_events?))
+    end
+
+    # `provision` has no policy: only the login sync and the bot run it.
   end
 
   attributes do

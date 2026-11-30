@@ -10,7 +10,8 @@ defmodule TableTime.Accounts.GuildMembership do
   use Ash.Resource,
     otp_app: :table_time,
     domain: TableTime.Accounts,
-    data_layer: AshPostgres.DataLayer
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
 
   postgres do
     table "guild_memberships"
@@ -33,6 +34,14 @@ defmodule TableTime.Accounts.GuildMembership do
       upsert_fields [:nickname, :roles, :manage_events?, :synced_at, :updated_at]
       change set_attribute(:synced_at, &DateTime.utc_now/0)
     end
+  end
+
+  policies do
+    policy action_type(:read) do
+      authorize_if expr(user_id == ^actor(:id))
+    end
+
+    # `sync` and `destroy` have no policy: only the login sync runs them.
   end
 
   attributes do

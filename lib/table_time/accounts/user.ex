@@ -33,6 +33,23 @@ defmodule TableTime.Accounts.User do
     repo TableTime.Repo
   end
 
+  # Members of a shared guild can see each other's names, but the feed token
+  # and the personal time zone are only for the user themselves. Fields a
+  # field policy refuses come back as `%Ash.ForbiddenField{}`.
+  field_policies do
+    field_policy_bypass :*, AshAuthentication.Checks.AshAuthenticationInteraction do
+      authorize_if always()
+    end
+
+    field_policy [:ics_token, :timezone] do
+      authorize_if expr(id == ^actor(:id))
+    end
+
+    field_policy :* do
+      authorize_if always()
+    end
+  end
+
   actions do
     defaults [:read]
 
@@ -73,6 +90,7 @@ defmodule TableTime.Accounts.User do
 
     policy action_type(:read) do
       authorize_if expr(id == ^actor(:id))
+      authorize_if expr(exists(guilds.memberships, user_id == ^actor(:id)))
     end
 
     policy action([:set_timezone, :rotate_ics_token]) do
@@ -116,6 +134,8 @@ defmodule TableTime.Accounts.User do
       allow_nil? false
       default &TableTime.RandomToken.generate/0
       sensitive? true
+      # Public only so that the field policy below can cover it.
+      public? true
     end
 
     timestamps()

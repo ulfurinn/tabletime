@@ -5,7 +5,7 @@ defmodule TableTime.Scheduling.GuildTest do
 
   describe "provision" do
     test "creates a guild with defaults" do
-      guild = Scheduling.provision_guild!(1001, "Meeples")
+      guild = Scheduling.provision_guild!(1001, "Meeples", authorize?: false)
 
       assert guild.discord_id == 1001
       assert guild.default_timezone == "Etc/UTC"
@@ -15,10 +15,10 @@ defmodule TableTime.Scheduling.GuildTest do
     end
 
     test "upserts on the Discord ID, refreshing the name and reactivating" do
-      guild = Scheduling.provision_guild!(1002, "Old name")
+      guild = Scheduling.provision_guild!(1002, "Old name", authorize?: false)
       Ash.Seed.update!(guild, %{active?: false})
 
-      again = Scheduling.provision_guild!(1002, "New name")
+      again = Scheduling.provision_guild!(1002, "New name", authorize?: false)
 
       assert again.id == guild.id
       assert again.name == "New name"
@@ -29,15 +29,17 @@ defmodule TableTime.Scheduling.GuildTest do
 
   describe "update_settings" do
     setup do
-      %{guild: Scheduling.provision_guild!(1003, "Meeples")}
+      %{guild: Scheduling.provision_guild!(1003, "Meeples", authorize?: false)}
     end
 
     test "accepts a known time zone", %{guild: guild} do
       guild =
-        Scheduling.update_guild_settings!(guild, %{
-          default_timezone: "Europe/Stockholm",
-          late_change_window_hours: 12
-        })
+        Scheduling.update_guild_settings!(
+          guild,
+          %{
+            default_timezone: "Europe/Stockholm",
+            late_change_window_hours: 12
+          }, authorize?: false)
 
       assert guild.default_timezone == "Europe/Stockholm"
       assert guild.late_change_window_hours == 12
@@ -45,13 +47,15 @@ defmodule TableTime.Scheduling.GuildTest do
 
     test "refuses an unknown time zone", %{guild: guild} do
       assert {:error, %Ash.Error.Invalid{}} =
-               Scheduling.update_guild_settings(guild, %{default_timezone: "Nowhere/Land"})
+               Scheduling.update_guild_settings(guild, %{default_timezone: "Nowhere/Land"},
+                 authorize?: false
+               )
     end
   end
 
   test "rotate_ics_token replaces the token" do
-    guild = Scheduling.provision_guild!(1004, "Meeples")
-    rotated = Scheduling.rotate_guild_ics_token!(guild)
+    guild = Scheduling.provision_guild!(1004, "Meeples", authorize?: false)
+    rotated = Scheduling.rotate_guild_ics_token!(guild, authorize?: false)
 
     assert rotated.ics_token != guild.ics_token
   end

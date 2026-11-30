@@ -12,6 +12,7 @@ defmodule TableTime.Scheduling.Session do
     otp_app: :table_time,
     domain: TableTime.Scheduling,
     data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer],
     extensions: [AshStateMachine]
 
   alias TableTime.Scheduling.Changes
@@ -121,6 +122,26 @@ defmodule TableTime.Scheduling.Session do
       description "Records the Discord copies after a sync (ULF-52)."
       accept [:discord_event_id, :discord_message_id]
       change set_attribute(:needs_discord_sync?, false)
+    end
+  end
+
+  # Policies are checked on every action called with `authorize?: true` (the
+  # default). Each `policy` applies when its condition matches, and all
+  # applicable policies must pass. `complete`, `request_sync` and
+  # `mark_synced` have no policy of their own, so only internal callers
+  # (`authorize?: false`) can run them.
+  policies do
+    policy always() do
+      authorize_if TableTime.Scheduling.Checks.GuildMember
+    end
+
+    policy action([:update, :cancel]) do
+      authorize_if expr(host_id == ^actor(:id))
+      authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
+    end
+
+    policy action([:complete, :request_sync, :mark_synced]) do
+      forbid_if always()
     end
   end
 
