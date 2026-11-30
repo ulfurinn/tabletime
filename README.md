@@ -29,6 +29,32 @@ Redirects in the Developer Portal. Logging in needs `DISCORD_TOKEN` too: the
 login lists the servers the user shares with the bot, and only those appear
 in Table Time.
 
+To use the bot locally, set `DEV_GUILD_IDS` to the comma-separated IDs of your
+test servers: slash commands are registered there, where changes show at once.
+Without `DISCORD_TOKEN` everything but the bot runs.
+
+## Discord
+
+Invite the bot with the `bot` and `applications.commands` scopes and these
+permissions: View Channels, Send Messages, Embed Links, Create Public Threads,
+Send Messages in Threads and Create Events. It needs no privileged intents.
+Manage Events isn't needed: the bot only touches events it created itself.
+
+Someone with Manage Server then runs `/tabletime-setup` to choose the booking
+channel and the server's time zone. Until then the bot answers nothing else.
+
+- Each session gets a Scheduled Event and a message with Join and Leave. An
+  AshOban trigger (`Session.sync_discord`) sends the whole desired state, so
+  it's idempotent; a version counter keeps edits made during a sync.
+- "Interested" on the event is copied back as interest. It isn't a commitment.
+- `/tabletime book | edit | cancel | sessions`. Commands, buttons and forms run
+  the same Ash actions as the web, as the Discord user.
+- Late changes are announced in the thread on the session's message.
+
+Nostrum only holds the gateway connection, and only
+`TableTime.Discord.Consumer` knows its structs. REST calls go through Req
+(`TableTime.Discord.API`).
+
 ## Domain
 
 The booking core is built with Ash. `TableTime.Accounts` holds users (one per
@@ -62,7 +88,11 @@ The same image runs as two Deployments:
 - `web`: LiveView, feeds, OAuth. Scales freely.
 - `bot` (`BOT_ENABLED=true`): one replica with the `Recreate` strategy, so two
   Discord gateway connections never overlap. It runs the `discord` Oban queue,
-  so all Discord REST calls share one rate limiter; `web` only enqueues to it.
+  so all the bot's Discord REST calls come from one node; `web` only enqueues
+  to it.
+
+The nodes are clustered with libcluster, through a headless Service
+(`CLUSTER_SERVICE`), so that changes made on the bot reach the web's LiveViews.
 
 ## Runtime environment
 
@@ -78,6 +108,10 @@ All set in `config/runtime.exs`.
 | `PHX_HOST` | required in prod; the only source of the public host, so all absolute URLs come from it |
 | `PHX_ALLOWED_HOSTS` | comma-separated LiveView origins, default `PHX_HOST`; list both hosts during a domain move |
 | `BOT_ENABLED` | `true` on the bot pod; defaults to `true` in dev, `false` elsewhere |
+| `COMMAND_SCOPE` | where the bot registers slash commands: `global`, or `guilds` for `DEV_GUILD_IDS`; defaults to `guilds` in dev, `global` elsewhere |
+| `DEV_GUILD_IDS` | comma-separated server IDs for `COMMAND_SCOPE=guilds` |
+| `CLUSTER_SERVICE` | headless Service to find the other nodes through; unset means no clustering |
+| `POD_IP`, `RELEASE_COOKIE` | the node's name and the cookie all nodes share, when clustered |
 | `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Discord application credentials |
 
 Probes: `/healthz` (liveness, no database) and `/readyz` (readiness, checks

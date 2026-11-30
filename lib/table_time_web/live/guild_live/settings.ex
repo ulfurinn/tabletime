@@ -1,8 +1,7 @@
 defmodule TableTimeWeb.GuildLive.Settings do
   @moduledoc """
-  A guild's settings, for moderators: the default time zone (until the bot's
-  `/tabletime-setup` exists, this is where it's set) and the late-change
-  window.
+  A guild's settings, for moderators: the default time zone (which
+  `/tabletime-setup` asks for too) and the late-change window.
   """
 
   use TableTimeWeb, :live_view
