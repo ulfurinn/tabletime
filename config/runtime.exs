@@ -41,11 +41,14 @@ config :table_time, Oban,
      end)
 
 # Discord application credentials: the prod app in the cluster, the dev app
-# locally. Never use the prod token locally (see the README).
-config :table_time, :discord,
-  token: System.get_env("DISCORD_TOKEN"),
-  client_id: System.get_env("DISCORD_CLIENT_ID"),
-  client_secret: System.get_env("DISCORD_CLIENT_SECRET")
+# locally. Never use the prod token locally (see the README). Tests use fixed
+# values from config/test.exs and stub Discord.
+if config_env() != :test do
+  config :table_time, :discord,
+    token: System.get_env("DISCORD_TOKEN"),
+    client_id: System.get_env("DISCORD_CLIENT_ID"),
+    client_secret: System.get_env("DISCORD_CLIENT_SECRET")
+end
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.

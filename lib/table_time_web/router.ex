@@ -53,33 +53,14 @@ defmodule TableTimeWeb.Router do
     sign_out_route AuthController, "/sign-out",
       overrides: [TableTimeWeb.AuthOverrides, AshAuthentication.Phoenix.Overrides.Default]
 
-    # Remove these if you'd like to use your own authentication views
-    sign_in_route register_path: "/register",
-                  reset_path: "/reset",
-                  auth_routes_prefix: "/auth",
+    # The sign-in page lists the strategies, which is just "Log in with
+    # Discord".
+    sign_in_route auth_routes_prefix: "/auth",
                   on_mount: [{TableTimeWeb.LiveUserAuth, :live_no_user}],
                   overrides: [
                     TableTimeWeb.AuthOverrides,
                     AshAuthentication.Phoenix.Overrides.Default
                   ]
-
-    # Remove this if you do not want to use the reset password feature
-    reset_route auth_routes_prefix: "/auth",
-                overrides: [
-                  TableTimeWeb.AuthOverrides,
-                  AshAuthentication.Phoenix.Overrides.Default
-                ]
-
-    # Remove this if you do not use the confirmation strategy
-    confirm_route TableTime.Accounts.User, :confirm_new_user,
-      auth_routes_prefix: "/auth",
-      overrides: [TableTimeWeb.AuthOverrides, AshAuthentication.Phoenix.Overrides.Default]
-
-    # Remove this if you do not use the magic link strategy.
-    magic_sign_in_route(TableTime.Accounts.User, :magic_link,
-      auth_routes_prefix: "/auth",
-      overrides: [TableTimeWeb.AuthOverrides, AshAuthentication.Phoenix.Overrides.Default]
-    )
   end
 
   # Other scopes may use custom stacks.

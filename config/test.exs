@@ -4,6 +4,15 @@ config :table_time, token_signing_secret: "gyBcrLkhKkoiNEjvZhkw5kd4gagtCSGv"
 config :bcrypt_elixir, log_rounds: 1
 config :table_time, Oban, testing: :manual
 
+config :table_time, :discord,
+  token: "test-bot-token",
+  client_id: "test-client-id",
+  client_secret: "test-client-secret"
+
+# Discord REST calls go to Req.Test stubs.
+config :table_time, TableTime.Discord.API,
+  req_options: [plug: {Req.Test, TableTime.Discord.API}, retry: false]
+
 config :ash,
   policies: [show_policy_breakdowns?: true],
   keyset_signing_secret: "x1yUblj0+hYxtze4DhAoVQs/Vn8Emq22au7P7Vi+UY8",

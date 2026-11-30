@@ -12,10 +12,34 @@ defmodule TableTime.Accounts.User do
     authorizers: [Ash.Policy.Authorizer],
     extensions: [AshAuthentication]
 
+  # Log in with Discord, through AshAuthentication's generic OAuth2 strategy
+  # (there's no Discord-specific one). Its routes live under
+  # /auth/user/discord, and a successful callback runs
+  # `register_with_discord`.
   authentication do
+    strategies do
+      oauth2 :discord do
+        client_id TableTime.Secrets
+        client_secret TableTime.Secrets
+        redirect_uri TableTime.Secrets
+        base_url "https://discord.com"
+        authorize_url "/oauth2/authorize"
+        token_url "/api/oauth2/token"
+        user_url "/api/users/@me"
+        authorization_params scope: "identify guilds guilds.members.read"
+        auth_method :client_secret_post
+        register_action_name :register_with_discord
+        identity_resource TableTime.Accounts.UserIdentity
+        # Inert here: it only lets a login attach to an account matched by a
+        # verified email, and users are matched by Discord ID and have no
+        # email. Leaving it `false` makes AshAuthentication warn about
+        # unverified emails, which don't exist in this app.
+        trust_email_verified? true
+      end
+    end
+
     add_ons do
       log_out_everywhere do
-        apply_on_password_change? true
       end
     end
 
@@ -60,6 +84,24 @@ defmodule TableTime.Accounts.User do
       prepare AshAuthentication.Preparations.FilterBySubject
     end
 
+    create :register_with_discord do
+      description """
+      Logs in with Discord: finds or creates the user by Discord ID, refreshes
+      their profile, and syncs their guild memberships.
+      """
+
+      argument :user_info, :map, allow_nil?: false
+      argument :oauth_tokens, :map, allow_nil?: false, sensitive?: true
+      upsert? true
+      upsert_identity :unique_discord_id
+      upsert_fields [:username, :global_name, :avatar, :updated_at]
+
+      change TableTime.Accounts.Changes.SetDiscordProfile
+      change AshAuthentication.Strategy.OAuth2.IdentityChange
+      change AshAuthentication.GenerateTokenChange
+      change TableTime.Accounts.Changes.SyncMemberships
+    end
+
     create :upsert_from_discord do
       description """
       Finds or creates the user for a Discord account, refreshing their Discord
@@ -70,6 +112,8 @@ defmodule TableTime.Accounts.User do
       upsert? true
       upsert_identity :unique_discord_id
       upsert_fields [:username, :global_name, :avatar, :updated_at]
+
+      change TableTime.Accounts.Changes.LinkDiscordIdentity
     end
 
     update :set_timezone do

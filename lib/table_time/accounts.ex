@@ -16,6 +16,8 @@ defmodule TableTime.Accounts do
       define :rotate_user_ics_token, action: :rotate_ics_token
     end
 
+    resource TableTime.Accounts.UserIdentity
+
     resource TableTime.Accounts.GuildMembership do
       define :sync_guild_membership, action: :sync
       define :list_guild_memberships, action: :read

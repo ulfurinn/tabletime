@@ -39,7 +39,9 @@ defmodule TableTime.Scheduling.GuildTest do
           %{
             default_timezone: "Europe/Stockholm",
             late_change_window_hours: 12
-          }, authorize?: false)
+          },
+          authorize?: false
+        )
 
       assert guild.default_timezone == "Europe/Stockholm"
       assert guild.late_change_window_hours == 12
