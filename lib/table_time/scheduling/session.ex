@@ -73,6 +73,20 @@ defmodule TableTime.Scheduling.Session do
               )
       end
 
+      # Only run by `TableTime.Discord.InterestSync`. A run that has started
+      # may have missed a change, so it doesn't stand in the way of another.
+      trigger :reconcile_interest do
+        action :reconcile_interest
+        read_action :for_triggers
+        queue :discord
+        scheduler_cron false
+        max_attempts 5
+        worker_opts unique: [period: :infinity, states: [:available, :scheduled, :retryable]]
+        worker_module_name __MODULE__.ReconcileInterest.Worker
+        scheduler_module_name __MODULE__.ReconcileInterest.Scheduler
+        where expr(status == :scheduled and not is_nil(discord_event_id))
+      end
+
       trigger :complete do
         action :complete
         read_action :for_triggers
@@ -95,17 +109,25 @@ defmodule TableTime.Scheduling.Session do
       pagination keyset?: true, required?: false
     end
 
-    # A generic action rather than an update: it calls Discord, so it must
-    # run without holding a transaction or a lock on the row.
+    # Generic actions rather than updates: they call Discord, so they must run
+    # without holding a transaction or a lock on the row.
     action :sync_to_discord do
       argument :primary_key, :map, allow_nil?: false
 
       run fn input, _context ->
-        case TableTime.Discord.SessionSync.run(input.arguments.primary_key["id"], input.tenant) do
-          :ok -> :ok
-          {:snooze, seconds} -> {:error, AshOban.Errors.SnoozeJob.exception(snooze_for: seconds)}
-          {:error, error} -> {:error, error}
-        end
+        input.arguments.primary_key["id"]
+        |> TableTime.Discord.SessionSync.run(input.tenant)
+        |> TableTime.Discord.JobResult.to_action()
+      end
+    end
+
+    action :reconcile_interest do
+      argument :primary_key, :map, allow_nil?: false
+
+      run fn input, _context ->
+        input.arguments.primary_key["id"]
+        |> TableTime.Discord.InterestSync.run(input.tenant)
+        |> TableTime.Discord.JobResult.to_action()
       end
     end
 

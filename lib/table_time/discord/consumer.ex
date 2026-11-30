@@ -15,6 +15,7 @@ defmodule TableTime.Discord.Consumer do
   alias TableTime.Discord.Commands
   alias TableTime.Discord.Guilds
   alias TableTime.Discord.Interactions
+  alias TableTime.Discord.InterestSync
   alias TableTime.Discord.Permissions
 
   @kinds %{2 => :command, 3 => :component, 4 => :autocomplete, 5 => :modal}
@@ -32,6 +33,9 @@ defmodule TableTime.Discord.Consumer do
 
       {:removed, guild_id} ->
         Guilds.removed(guild_id)
+
+      {:interest, guild_id, event_id} ->
+        InterestSync.request(guild_id, event_id)
 
       {:interaction, interaction} ->
         Interactions.handle(interaction)
@@ -56,6 +60,10 @@ defmodule TableTime.Discord.Consumer do
 
   # `unavailable` means an outage on Discord's side, not a removal.
   def to_plain({:GUILD_DELETE, {%{id: id}, false}, _}, _lookup), do: {:removed, id}
+
+  def to_plain({name, event, _}, _lookup)
+      when name in [:GUILD_SCHEDULED_EVENT_USER_ADD, :GUILD_SCHEDULED_EVENT_USER_REMOVE],
+      do: {:interest, event.guild_id, event.guild_scheduled_event_id}
 
   def to_plain({:INTERACTION_CREATE, %{guild_id: nil}, _}, _lookup), do: :ignore
 

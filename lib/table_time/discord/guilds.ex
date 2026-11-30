@@ -3,14 +3,19 @@ defmodule TableTime.Discord.Guilds do
 
   require Ash.Query
 
+  alias TableTime.Discord.InterestSync
   alias TableTime.Scheduling
   alias TableTime.Scheduling.Guild
 
-  @doc "The bot is in this server: it joined, reconnected, or the server was renamed."
+  @doc """
+  The bot is in this server: it joined, reconnected, or the server was renamed.
+  Interest may have changed while it was away.
+  """
   @spec available(%{id: integer(), name: String.t()}) :: :ok
   def available(%{id: id, name: name}) do
-    Scheduling.provision_guild!(id, name, authorize?: false)
-    :ok
+    id
+    |> Scheduling.provision_guild!(name, authorize?: false)
+    |> InterestSync.request_all()
   end
 
   @doc "The bot was removed from this server."

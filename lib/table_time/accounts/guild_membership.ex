@@ -11,7 +11,8 @@ defmodule TableTime.Accounts.GuildMembership do
     otp_app: :table_time,
     domain: TableTime.Accounts,
     data_layer: AshPostgres.DataLayer,
-    authorizers: [Ash.Policy.Authorizer]
+    authorizers: [Ash.Policy.Authorizer],
+    extensions: [AshOban]
 
   postgres do
     table "guild_memberships"
@@ -23,8 +24,41 @@ defmodule TableTime.Accounts.GuildMembership do
     end
   end
 
+  oban do
+    triggers do
+      # Hourly, so that memberships the bot created get their permissions
+      # soon; each is refreshed once a day.
+      trigger :refresh do
+        action :refresh
+        read_action :for_triggers
+        queue :discord
+        scheduler_queue :discord
+        scheduler_cron "0 * * * *"
+        max_attempts 3
+        worker_module_name __MODULE__.Refresh.Worker
+        scheduler_module_name __MODULE__.Refresh.Scheduler
+        where expr(synced_at < ago(1, :day) and guild.active?)
+      end
+    end
+  end
+
   actions do
     defaults [:read, :destroy]
+
+    read :for_triggers do
+      description "Every membership, for AshOban's scheduler."
+      pagination keyset?: true, required?: false
+    end
+
+    action :refresh do
+      argument :primary_key, :map, allow_nil?: false
+
+      run fn input, _context ->
+        input.arguments.primary_key["id"]
+        |> TableTime.Discord.MembershipRefresh.run()
+        |> TableTime.Discord.JobResult.to_action()
+      end
+    end
 
     create :sync do
       description "Records or refreshes a membership from Discord."
@@ -51,11 +85,16 @@ defmodule TableTime.Accounts.GuildMembership do
   end
 
   policies do
+    # AshOban's own jobs.
+    bypass AshOban.Checks.AshObanInteraction do
+      authorize_if always()
+    end
+
     policy action_type(:read) do
       authorize_if expr(user_id == ^actor(:id))
     end
 
-    # `sync`, `sync_profile` and `destroy` have no policy: only the login sync
+    # `sync`, `sync_profile`, `refresh` and `destroy` have no policy: only the login sync
     # and the bot run them.
   end
 
