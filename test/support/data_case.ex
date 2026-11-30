@@ -20,9 +20,6 @@ defmodule TableTime.DataCase do
     quote do
       alias TableTime.Repo
 
-      import Ecto
-      import Ecto.Changeset
-      import Ecto.Query
       import TableTime.DataCase
     end
   end

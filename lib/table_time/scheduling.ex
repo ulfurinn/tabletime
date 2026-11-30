@@ -33,5 +33,17 @@ defmodule TableTime.Scheduling do
       define :cancel_session, action: :cancel
       define :complete_session, action: :complete
     end
+
+    resource TableTime.Scheduling.Participant do
+      define :join_session, action: :join, args: [:session_id]
+      define :leave_session, action: :leave
+      define :list_participants, action: :read
+    end
+
+    resource TableTime.Scheduling.Interest do
+      define :mark_interested, action: :mark_interested, args: [:session_id]
+      define :unmark_interested, action: :unmark_interested
+      define :list_interests, action: :read
+    end
   end
 end

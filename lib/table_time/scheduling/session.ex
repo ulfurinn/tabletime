@@ -112,6 +112,11 @@ defmodule TableTime.Scheduling.Session do
       change set_attribute(:needs_discord_sync?, true)
     end
 
+    update :request_sync do
+      description "Marks the session for a Discord sync after its participants or interest change."
+      change set_attribute(:needs_discord_sync?, true)
+    end
+
     update :mark_synced do
       description "Records the Discord copies after a sync (ULF-52)."
       accept [:discord_event_id, :discord_message_id]
@@ -207,6 +212,36 @@ defmodule TableTime.Scheduling.Session do
 
     belongs_to :venue, TableTime.Scheduling.Venue do
       allow_nil? false
+      public? true
+    end
+
+    has_many :participants, TableTime.Scheduling.Participant do
+      public? true
+    end
+
+    has_many :interests, TableTime.Scheduling.Interest do
+      public? true
+    end
+  end
+
+  calculations do
+    calculate :going?, :boolean, expr(exists(participants, user_id == ^actor(:id))) do
+      description "Whether the actor is going."
+      public? true
+    end
+
+    calculate :interested?, :boolean, expr(exists(interests, user_id == ^actor(:id))) do
+      description "Whether the actor is interested."
+      public? true
+    end
+  end
+
+  aggregates do
+    count :going_count, :participants do
+      public? true
+    end
+
+    count :interested_count, :interests do
       public? true
     end
   end
