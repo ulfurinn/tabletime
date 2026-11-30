@@ -41,6 +41,7 @@ defmodule TableTime.MixProject do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
+      {:tz, "~> 0.28.4"},
       {:simple_sat, "~> 0.1"},
       {:sourceror, "~> 1.8", only: [:dev, :test]},
       {:oban, "~> 2.0"},
