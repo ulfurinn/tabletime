@@ -90,37 +90,42 @@ defmodule TableTime.Scheduling.Session do
       change Changes.SetTimesFromLocal
       validate Validations.SessionTimes
       change Changes.FlagLateChange
-      change set_attribute(:needs_discord_sync?, true)
+      change atomic_update(:sync_version, expr(sync_version + 1))
     end
 
     update :cancel do
       require_atomic? false
       change transition_state(:cancelled)
       change {Changes.FlagLateChange, cancel?: true}
-      change set_attribute(:needs_discord_sync?, true)
+      change atomic_update(:sync_version, expr(sync_version + 1))
     end
 
     update :complete do
       change transition_state(:completed)
       change set_attribute(:late_change?, false)
-      change set_attribute(:needs_discord_sync?, true)
+      change atomic_update(:sync_version, expr(sync_version + 1))
     end
 
     update :reassign_venue do
       description "Moves the session to another venue when venues are merged."
       accept [:venue_id]
-      change set_attribute(:needs_discord_sync?, true)
+      change atomic_update(:sync_version, expr(sync_version + 1))
     end
 
     update :request_sync do
       description "Marks the session for a Discord sync after its participants or interest change."
-      change set_attribute(:needs_discord_sync?, true)
+      change atomic_update(:sync_version, expr(sync_version + 1))
+    end
+
+    update :record_discord_ids do
+      description "Keeps the IDs of the Discord copies as soon as they exist, so that a retry updates them."
+      accept [:discord_event_id, :discord_message_id, :discord_channel_id]
     end
 
     update :mark_synced do
-      description "Records the Discord copies after a sync (ULF-52)."
-      accept [:discord_event_id, :discord_message_id]
-      change set_attribute(:needs_discord_sync?, false)
+      description "Records that Discord shows the session as it was at `version`."
+      argument :version, :integer, allow_nil?: false
+      change set_attribute(:discord_synced_version, arg(:version))
     end
   end
 
@@ -138,7 +143,7 @@ defmodule TableTime.Scheduling.Session do
       authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
     end
 
-    policy action([:complete, :reassign_venue, :request_sync, :mark_synced]) do
+    policy action([:complete, :reassign_venue, :request_sync, :record_discord_ids, :mark_synced]) do
       forbid_if always()
     end
   end
@@ -209,11 +214,20 @@ defmodule TableTime.Scheduling.Session do
       public? true
     end
 
-    attribute :needs_discord_sync?, :boolean do
-      description "Set by every change; the Discord sync (ULF-52) clears it."
+    # Counted rather than a flag: a change made while a sync is running leaves
+    # the two versions apart, so it isn't lost. `atomic_update` in the actions
+    # makes the increment part of the SQL UPDATE, so concurrent changes can't
+    # overwrite each other's count either.
+    attribute :sync_version, :integer do
+      description "Incremented by every change that Discord should show."
       allow_nil? false
-      default true
-      public? true
+      default 1
+    end
+
+    attribute :discord_synced_version, :integer do
+      description "The `sync_version` Discord shows; 0 before the first sync."
+      allow_nil? false
+      default 0
     end
 
     attribute :discord_event_id, :integer do
@@ -221,6 +235,11 @@ defmodule TableTime.Scheduling.Session do
     end
 
     attribute :discord_message_id, :integer do
+      public? true
+    end
+
+    attribute :discord_channel_id, :integer do
+      description "The channel the session message is in."
       public? true
     end
 
@@ -257,6 +276,10 @@ defmodule TableTime.Scheduling.Session do
   end
 
   calculations do
+    calculate :needs_discord_sync?, :boolean, expr(sync_version > discord_synced_version) do
+      description "Whether Discord is behind."
+    end
+
     calculate :going?, :boolean, expr(exists(participants, user_id == ^actor(:id))) do
       description "Whether the actor is going."
       public? true

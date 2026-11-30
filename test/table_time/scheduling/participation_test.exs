@@ -79,12 +79,19 @@ defmodule TableTime.Scheduling.ParticipationTest do
 
       session =
         session
-        |> Ash.Changeset.for_update(:mark_synced, %{}, tenant: ctx.guild, authorize?: false)
+        |> Ash.Changeset.for_update(:mark_synced, %{version: session.sync_version},
+          tenant: ctx.guild,
+          authorize?: false
+        )
         |> Ash.update!()
 
       {:ok, _} = join(ctx, session, member_fixture(ctx.guild))
 
-      assert Scheduling.get_session!(session.id, tenant: ctx.guild, authorize?: false).needs_discord_sync?
+      assert Scheduling.get_session!(session.id,
+               tenant: ctx.guild,
+               authorize?: false,
+               load: [:needs_discord_sync?]
+             ).needs_discord_sync?
     end
   end
 

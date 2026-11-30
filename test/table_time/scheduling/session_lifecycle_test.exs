@@ -32,7 +32,7 @@ defmodule TableTime.Scheduling.SessionLifecycleTest do
       session = session_in(ctx, 48)
 
       assert session.status == :scheduled
-      assert session.needs_discord_sync?
+      assert needs_sync?(ctx, session)
       refute session.late_change?
     end
 
@@ -106,19 +106,47 @@ defmodule TableTime.Scheduling.SessionLifecycleTest do
     end
   end
 
-  test "every change marks the session for sync, and mark_synced clears it", ctx do
-    session = session_in(ctx, 48)
+  describe "Discord sync" do
+    test "every change marks the session for sync, and mark_synced clears it", ctx do
+      session = session_in(ctx, 48)
+      synced = mark_synced(ctx, session, session.sync_version)
 
-    synced =
-      session
-      |> Ash.Changeset.for_update(:mark_synced, %{discord_event_id: 123},
-        tenant: ctx.guild,
-        authorize?: false
-      )
-      |> Ash.update!()
+      refute needs_sync?(ctx, synced)
+      assert needs_sync?(ctx, edit(ctx, synced, %{title: "Renamed"}))
+    end
 
-    refute synced.needs_discord_sync?
-    assert synced.discord_event_id == 123
-    assert edit(ctx, synced, %{title: "Renamed"}).needs_discord_sync?
+    test "an edit made during a sync still needs one afterwards", ctx do
+      session = session_in(ctx, 48)
+      edit(ctx, session, %{title: "Renamed meanwhile"})
+
+      assert needs_sync?(ctx, mark_synced(ctx, session, session.sync_version))
+    end
+
+    test "record_discord_ids keeps the Discord copies without clearing the marker", ctx do
+      session = session_in(ctx, 48)
+
+      session =
+        internal(ctx, session, :record_discord_ids, %{
+          discord_event_id: 1,
+          discord_message_id: 2,
+          discord_channel_id: 3
+        })
+
+      assert %{discord_event_id: 1, discord_message_id: 2, discord_channel_id: 3} = session
+      assert needs_sync?(ctx, session)
+    end
   end
+
+  defp needs_sync?(ctx, session) do
+    Ash.load!(session, :needs_discord_sync?, tenant: ctx.guild, authorize?: false).needs_discord_sync?
+  end
+
+  defp internal(ctx, session, action, params) do
+    session
+    |> Ash.Changeset.for_update(action, params, tenant: ctx.guild, authorize?: false)
+    |> Ash.update!()
+  end
+
+  defp mark_synced(ctx, session, version),
+    do: internal(ctx, session, :mark_synced, %{version: version})
 end
