@@ -35,3 +35,4 @@ table_time-*.tar
 npm-debug.log
 /assets/node_modules/
 
+/docs/superpowers
