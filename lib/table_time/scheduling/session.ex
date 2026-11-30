@@ -14,7 +14,7 @@ defmodule TableTime.Scheduling.Session do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Ash.Notifier.PubSub],
-    extensions: [AshStateMachine]
+    extensions: [AshStateMachine, AshOban]
 
   alias TableTime.Scheduling.Changes
   alias TableTime.Scheduling.Validations
@@ -48,8 +48,66 @@ defmodule TableTime.Scheduling.Session do
     end
   end
 
+  # AshOban triggers: for every record matching `where`, a job runs `action`.
+  # The scheduler looks for them on the cron's schedule, across all guilds
+  # (its read action doesn't need a tenant), and each job then runs in its
+  # own record's guild.
+  oban do
+    use_tenant_from_record? true
+
+    triggers do
+      # Runs on the bot node, where the `discord` queue is.
+      trigger :sync_discord do
+        action :sync_to_discord
+        read_action :for_triggers
+        queue :discord
+        scheduler_queue :discord
+        scheduler_cron "* * * * *"
+        max_attempts 5
+        worker_module_name __MODULE__.SyncDiscord.Worker
+        scheduler_module_name __MODULE__.SyncDiscord.Scheduler
+
+        where expr(
+                needs_discord_sync? and guild.active? and not is_nil(guild.booking_channel_id) and
+                  (ends_at > now() or not is_nil(discord_message_id))
+              )
+      end
+
+      trigger :complete do
+        action :complete
+        read_action :for_triggers
+        queue :default
+        scheduler_queue :default
+        scheduler_cron "*/5 * * * *"
+        worker_module_name __MODULE__.Complete.Worker
+        scheduler_module_name __MODULE__.Complete.Scheduler
+        where expr(status == :scheduled and ends_at <= now())
+      end
+    end
+  end
+
   actions do
     defaults [:read]
+
+    read :for_triggers do
+      description "Sessions of every guild, for AshOban's schedulers."
+      multitenancy :allow_global
+      pagination keyset?: true, required?: false
+    end
+
+    # A generic action rather than an update: it calls Discord, so it must
+    # run without holding a transaction or a lock on the row.
+    action :sync_to_discord do
+      argument :primary_key, :map, allow_nil?: false
+
+      run fn input, _context ->
+        case TableTime.Discord.SessionSync.run(input.arguments.primary_key["id"], input.tenant) do
+          :ok -> :ok
+          {:snooze, seconds} -> {:error, AshOban.Errors.SnoozeJob.exception(snooze_for: seconds)}
+          {:error, error} -> {:error, error}
+        end
+      end
+    end
 
     read :upcoming do
       description "Scheduled sessions that haven't ended yet, soonest first."
@@ -72,6 +130,7 @@ defmodule TableTime.Scheduling.Session do
       change Changes.SetTimesFromLocal
       validate Validations.SessionTimes
       change Changes.SetAnnouncedBaseline
+      change run_oban_trigger(:sync_discord)
     end
 
     update :update do
@@ -91,31 +150,31 @@ defmodule TableTime.Scheduling.Session do
       change Changes.SetTimesFromLocal
       validate Validations.SessionTimes
       change Changes.FlagLateChange
-      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.BumpSyncVersion
     end
 
     update :cancel do
       require_atomic? false
       change transition_state(:cancelled)
       change {Changes.FlagLateChange, cancel?: true}
-      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.BumpSyncVersion
     end
 
     update :complete do
       change transition_state(:completed)
       change set_attribute(:late_change?, false)
-      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.BumpSyncVersion
     end
 
     update :reassign_venue do
       description "Moves the session to another venue when venues are merged."
       accept [:venue_id]
-      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.BumpSyncVersion
     end
 
     update :request_sync do
       description "Marks the session for a Discord sync after its participants or interest change."
-      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.BumpSyncVersion
     end
 
     update :record_discord_ids do
@@ -158,6 +217,11 @@ defmodule TableTime.Scheduling.Session do
   # applicable policies must pass. The internal actions are forbidden
   # outright, so only internal callers (`authorize?: false`) can run them.
   policies do
+    # AshOban's own jobs.
+    bypass AshOban.Checks.AshObanInteraction do
+      authorize_if always()
+    end
+
     policy always() do
       authorize_if TableTime.Scheduling.Checks.GuildMember
     end

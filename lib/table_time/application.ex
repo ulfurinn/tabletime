@@ -13,11 +13,7 @@ defmodule TableTime.Application do
     children = [
       TableTimeWeb.Telemetry,
       TableTime.Repo,
-      {Oban,
-       AshOban.config(
-         Application.fetch_env!(:table_time, :ash_domains),
-         Application.fetch_env!(:table_time, Oban)
-       )},
+      {Oban, oban_config(Application.fetch_env!(:table_time, Oban))},
       # Start a worker by calling: TableTime.Worker.start_link(arg)
       # {TableTime.Worker, arg},
       # Start to serve requests, typically the last entry
@@ -32,6 +28,14 @@ defmodule TableTime.Application do
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: TableTime.Supervisor]
     Supervisor.start_link(children, opts)
+  end
+
+  @doc """
+  The Oban config with AshOban's schedules added. `require?: false` because a
+  node only has its own role's queues, while the triggers use all of them.
+  """
+  def oban_config(base) do
+    AshOban.config(Application.fetch_env!(:table_time, :ash_domains), base, require?: false)
   end
 
   # Tell Phoenix to update the endpoint configuration

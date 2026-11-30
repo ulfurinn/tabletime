@@ -1,0 +1,141 @@
+defmodule TableTime.Discord.Payloads do
+  @moduledoc """
+  What a session looks like on Discord: its scheduled event and its message.
+
+  Everything people typed goes into the message's embed, where mentions don't
+  ping, and is cut to Discord's limits.
+  """
+
+  @external 3
+  @guild_only 2
+
+  @doc "What a session needs loaded."
+  def loads,
+    do: [:going_count, :interested_count, venue: [:name, :address], host: [:display_name]]
+
+  @doc "The scheduled event, as `POST`ed."
+  @spec event(map(), map()) :: map()
+  def event(session, guild) do
+    %{
+      name: truncate(session.title, 100),
+      description: truncate(event_description(session, guild), 1000),
+      privacy_level: @guild_only,
+      entity_type: @external,
+      entity_metadata: %{location: truncate(location(session.venue), 100)},
+      scheduled_start_time: DateTime.to_iso8601(session.starts_at),
+      scheduled_end_time: DateTime.to_iso8601(session.ends_at)
+    }
+  end
+
+  @doc "The session message, with Join and Leave while they make sense."
+  @spec message(map(), map()) :: map()
+  def message(session, guild) do
+    %{
+      embeds: [embed(session, guild)],
+      components: components(session),
+      allowed_mentions: %{parse: []}
+    }
+  end
+
+  @doc "The session's page."
+  @spec url(map(), map()) :: String.t()
+  def url(session, guild),
+    do: TableTimeWeb.Endpoint.url() <> "/g/#{guild.id}/sessions/#{session.id}"
+
+  @doc "Cuts `text` to `limit` UTF-16 code units, which is how Discord counts."
+  @spec truncate(String.t(), pos_integer()) :: String.t()
+  def truncate(text, limit) do
+    if size(text) <= limit, do: text, else: take(text, limit - 1) <> "…"
+  end
+
+  defp take(text, limit) do
+    text
+    |> String.graphemes()
+    |> Enum.reduce_while({[], 0}, fn grapheme, {taken, used} ->
+      used = used + size(grapheme)
+      if used > limit, do: {:halt, {taken, used}}, else: {:cont, {[grapheme | taken], used}}
+    end)
+    |> then(fn {taken, _} -> taken |> Enum.reverse() |> Enum.join() end)
+  end
+
+  defp size(text), do: div(byte_size(:unicode.characters_to_binary(text, :utf8, :utf16)), 2)
+
+  defp event_description(session, guild) do
+    link = url(session, guild)
+    details = [session.description, games(session)] |> Enum.reject(&(&1 in [nil, ""]))
+
+    # The link comes first, so that a long description can't cut it off.
+    Enum.join([link | details], "\n\n")
+  end
+
+  defp embed(session, guild) do
+    %{
+      title: truncate(session.title, 256),
+      url: url(session, guild),
+      description: truncate(session.description || "", 2000),
+      color: if(session.status == :cancelled, do: 0x999999, else: 0x2A9D8F),
+      fields:
+        [
+          status_field(session),
+          %{name: "When", value: times(session)},
+          %{name: "Where", value: truncate(location(session.venue), 1024)},
+          %{name: "Host", value: truncate(session.host.display_name, 1024)},
+          games_field(session),
+          %{name: "Players", value: counts(session)}
+        ]
+        |> Enum.reject(&is_nil/1)
+    }
+  end
+
+  defp status_field(%{status: :cancelled}), do: %{name: "Status", value: "Cancelled"}
+  defp status_field(_session), do: nil
+
+  # Discord shows these in each reader's own time zone.
+  defp times(session) do
+    "<t:#{DateTime.to_unix(session.starts_at)}:F> – <t:#{DateTime.to_unix(session.ends_at)}:t>"
+  end
+
+  defp location(%{address: address} = venue) when address in [nil, ""], do: venue.name
+  defp location(venue), do: "#{venue.name}, #{venue.address}"
+
+  defp games(%{planned_games: []}), do: nil
+  defp games(%{planned_games: games}), do: Enum.join(games, ", ")
+
+  defp games_field(session) do
+    case games(session) do
+      nil -> nil
+      games -> %{name: "Planned games", value: truncate(games, 1024)}
+    end
+  end
+
+  defp counts(session) do
+    going =
+      if session.capacity,
+        do: "#{session.going_count}/#{session.capacity}",
+        else: session.going_count
+
+    "#{going} going · #{session.interested_count} interested"
+  end
+
+  defp components(session) do
+    if session.status == :scheduled and
+         DateTime.compare(session.ends_at, DateTime.utc_now()) == :gt do
+      full? = session.capacity != nil and session.going_count >= session.capacity
+
+      [
+        %{
+          type: 1,
+          components: [
+            button("join:#{session.id}", if(full?, do: "Full", else: "Join"), 3, full?),
+            button("leave:#{session.id}", "Leave", 2, false)
+          ]
+        }
+      ]
+    else
+      []
+    end
+  end
+
+  defp button(custom_id, label, style, disabled?),
+    do: %{type: 2, style: style, label: label, custom_id: custom_id, disabled: disabled?}
+end

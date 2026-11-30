@@ -1,0 +1,184 @@
+defmodule TableTime.Discord.SessionSync do
+  @moduledoc """
+  Makes Discord show a session as it is now: its scheduled event and its
+  message in the booking channel.
+
+  It sends the whole desired state, so running it again is harmless and a
+  burst of edits needs only one run. The version it read is what it marks as
+  synced, so an edit made meanwhile is left for the next run. Each ID is kept
+  as soon as Discord returns it, so that a retry updates what's already there.
+
+  A refusal from Discord (no access to the channel, too many events) is
+  logged and not retried: it's tried again with the next change, or when the
+  server is set up again.
+  """
+
+  require Logger
+
+  alias TableTime.Discord.API
+  alias TableTime.Discord.Error
+  alias TableTime.Discord.Payloads
+  alias TableTime.Scheduling
+  alias TableTime.Scheduling.Session
+
+  # https://discord.com/developers/docs/resources/guild-scheduled-event
+  @event_completed 3
+  @event_cancelled 4
+
+  @spec run(String.t(), String.t()) :: :ok | {:snooze, pos_integer()} | {:error, Error.t()}
+  def run(session_id, guild_id) do
+    guild = Scheduling.get_guild!(guild_id, authorize?: false)
+
+    with true <- guild.active? and guild.booking_channel_id != nil,
+         {:ok, session} <- load(session_id, guild),
+         true <- session.needs_discord_sync? do
+      sync(session, guild)
+    else
+      _ -> :ok
+    end
+  end
+
+  defp load(session_id, guild) do
+    Scheduling.get_session(session_id,
+      tenant: guild,
+      authorize?: false,
+      load: [:needs_discord_sync? | Payloads.loads()]
+    )
+  end
+
+  defp sync(session, guild) do
+    with {:ok, session} <- sync_event(session, guild),
+         {:ok, session} <- sync_message(session, guild) do
+      update!(session, guild, :mark_synced, %{version: session.sync_version})
+      :ok
+    else
+      {:error, %Error{retry_after: seconds}} when is_integer(seconds) -> {:snooze, seconds}
+      {:error, error} -> {:error, error}
+    end
+  end
+
+  ## The event
+
+  defp sync_event(%{status: :scheduled, discord_event_id: nil} = session, guild) do
+    if begun?(session), do: {:ok, session}, else: create_event(session, guild)
+  end
+
+  defp sync_event(%{status: :scheduled} = session, guild) do
+    event = Payloads.event(session, guild)
+    # Discord refuses to move an event that has begun.
+    event =
+      if begun?(session),
+        do: Map.drop(event, [:scheduled_start_time, :entity_type, :privacy_level]),
+        else: event
+
+    case API.update_event(guild.discord_id, session.discord_event_id, event) do
+      {:ok, _} -> {:ok, session}
+      {:error, %Error{kind: :gone}} -> sync_event(forget_event(session, guild), guild)
+      {:error, error} -> refused(error, session, guild)
+    end
+  end
+
+  # An event that's over can't be changed, so it's cancelled once and forgotten.
+  defp sync_event(%{status: :cancelled, discord_event_id: id} = session, guild) when id != nil do
+    status = if begun?(session), do: @event_completed, else: @event_cancelled
+
+    case API.update_event(guild.discord_id, id, %{status: status}) do
+      {:ok, _} ->
+        {:ok, forget_event(session, guild)}
+
+      {:error, %Error{kind: :gone}} ->
+        {:ok, forget_event(session, guild)}
+
+      {:error, error} ->
+        refused(error, session, guild)
+    end
+  end
+
+  # Discord ends the event of a completed session by itself.
+  defp sync_event(session, _guild), do: {:ok, session}
+
+  defp create_event(session, guild) do
+    case API.create_event(guild.discord_id, Payloads.event(session, guild)) do
+      {:ok, %{"id" => id}} ->
+        {:ok, record(session, guild, %{discord_event_id: String.to_integer(id)})}
+
+      {:error, error} ->
+        refused(error, session, guild)
+    end
+  end
+
+  defp forget_event(session, guild), do: record(session, guild, %{discord_event_id: nil})
+
+  defp begun?(session), do: DateTime.compare(session.starts_at, DateTime.utc_now()) != :gt
+
+  ## The message
+
+  defp sync_message(%{status: :scheduled, discord_message_id: nil} = session, guild) do
+    message =
+      session
+      |> Payloads.message(guild)
+      |> Map.merge(%{nonce: nonce(session), enforce_nonce: true})
+
+    case API.create_message(guild.booking_channel_id, message) do
+      {:ok, %{"id" => id}} ->
+        {:ok,
+         record(session, guild, %{
+           discord_message_id: String.to_integer(id),
+           discord_channel_id: guild.booking_channel_id
+         })}
+
+      {:error, error} ->
+        refused(error, session, guild)
+    end
+  end
+
+  # Never posted, and no longer worth it.
+  defp sync_message(%{discord_message_id: nil} = session, _guild), do: {:ok, session}
+
+  defp sync_message(session, guild) do
+    message = Payloads.message(session, guild)
+
+    case API.update_message(session.discord_channel_id, session.discord_message_id, message) do
+      {:ok, _} ->
+        {:ok, session}
+
+      {:error, %Error{kind: :gone}} ->
+        session
+        |> record(guild, %{discord_message_id: nil, discord_channel_id: nil})
+        |> sync_message(guild)
+
+      {:error, error} ->
+        refused(error, session, guild)
+    end
+  end
+
+  # Discord drops a message whose nonce it has seen in the last few minutes,
+  # so a retry after a lost response doesn't post it twice. The synced version
+  # only moves once a sync has succeeded.
+  defp nonce(session) do
+    :crypto.hash(:sha256, "#{session.id}:#{session.discord_synced_version}")
+    |> binary_part(0, 15)
+    |> Base.url_encode64()
+  end
+
+  ## Results
+
+  defp refused(%Error{kind: :retry} = error, _session, _guild), do: {:error, error}
+
+  defp refused(error, session, guild) do
+    Logger.warning(
+      "Discord refused to sync session #{session.id} of guild #{guild.id}: " <>
+        Exception.message(error)
+    )
+
+    {:ok, session}
+  end
+
+  defp record(session, guild, ids), do: update!(session, guild, :record_discord_ids, ids)
+
+  defp update!(%Session{} = session, guild, action, params) do
+    session
+    |> Ash.Changeset.for_update(action, params, tenant: guild, authorize?: false)
+    |> Ash.update!()
+  end
+end

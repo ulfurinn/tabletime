@@ -24,6 +24,17 @@ defmodule TableTime.Fixtures do
     end
   end
 
+  @doc "A guild where `/tabletime-setup` has been run."
+  def set_up_guild_fixture(attrs \\ %{}) do
+    {setup, attrs} = attrs |> Map.new() |> Map.split([:booking_channel_id, :default_timezone])
+
+    Scheduling.setup_guild!(
+      guild_fixture(attrs),
+      Enum.into(setup, %{booking_channel_id: unique_discord_id(), default_timezone: "Etc/UTC"}),
+      authorize?: false
+    )
+  end
+
   def user_fixture(attrs \\ %{}) do
     discord_id = unique_discord_id()
 
