@@ -8,6 +8,8 @@ defmodule TableTime.Discord.SessionSync do
   synced, so an edit made meanwhile is left for the next run. Each ID is kept
   as soon as Discord returns it, so that a retry updates what's already there.
 
+  People are told about late changes in the thread on the message.
+
   A refusal from Discord (no access to the channel, too many events) is
   logged and not retried: it's tried again with the next change, or when the
   server is set up again.
@@ -15,15 +17,19 @@ defmodule TableTime.Discord.SessionSync do
 
   require Logger
 
+  alias TableTime.Discord.Announcement
   alias TableTime.Discord.API
   alias TableTime.Discord.Error
   alias TableTime.Discord.Payloads
   alias TableTime.Scheduling
-  alias TableTime.Scheduling.Session
+  alias TableTime.Scheduling.{Session, Venue}
 
   # https://discord.com/developers/docs/resources/guild-scheduled-event
   @event_completed 3
   @event_cancelled 4
+
+  # https://discord.com/developers/docs/topics/opcodes-and-status-codes
+  @thread_exists 160_004
 
   @spec run(String.t(), String.t()) :: :ok | {:snooze, pos_integer()} | {:error, Error.t()}
   def run(session_id, guild_id) do
@@ -48,7 +54,8 @@ defmodule TableTime.Discord.SessionSync do
 
   defp sync(session, guild) do
     with {:ok, session} <- sync_event(session, guild),
-         {:ok, session} <- sync_message(session, guild) do
+         {:ok, session} <- sync_message(session, guild),
+         :ok <- announce(session, guild) do
       update!(session, guild, :mark_synced, %{version: session.sync_version})
       :ok
     else
@@ -155,10 +162,123 @@ defmodule TableTime.Discord.SessionSync do
   # Discord drops a message whose nonce it has seen in the last few minutes,
   # so a retry after a lost response doesn't post it twice. The synced version
   # only moves once a sync has succeeded.
-  defp nonce(session) do
-    :crypto.hash(:sha256, "#{session.id}:#{session.discord_synced_version}")
+  defp nonce(session, content \\ nil) do
+    key = {session.id, session.discord_synced_version, content}
+
+    :crypto.hash(:sha256, :erlang.term_to_binary(key))
     |> binary_part(0, 15)
     |> Base.url_encode64()
+  end
+
+  ## Late changes
+
+  # Told, or nothing to tell: either way people are up to date now.
+  defp announce(%{late_announcement_pending?: false} = session, guild),
+    do: mark_announced(session, guild)
+
+  # Nowhere to tell them yet.
+  defp announce(%{discord_message_id: nil}, _guild), do: :ok
+
+  defp announce(session, guild) do
+    session
+    |> Announcement.messages(announced_venue(session, guild), people(session, guild))
+    |> post_announcement(session, guild)
+  end
+
+  defp post_announcement([], session, guild), do: mark_announced(session, guild)
+
+  defp post_announcement(messages, session, guild) do
+    with :ok <- start_thread(session),
+         :ok <- post_all(messages, session.discord_message_id, session) do
+      mark_announced(session, guild)
+    else
+      {:error, %Error{kind: :retry} = error} -> {:error, error}
+      {:error, error} -> announce_in_channel(error, messages, session, guild)
+    end
+  end
+
+  # The thread is refused, but people still have to hear about it.
+  defp announce_in_channel(error, messages, session, guild) do
+    refused(error, session, guild)
+
+    reference = %{message_id: to_string(session.discord_message_id), fail_if_not_exists: false}
+    replies = Enum.map(messages, &Map.put(&1, :message_reference, reference))
+
+    case post_all(replies, session.discord_channel_id, session) do
+      :ok ->
+        mark_announced(session, guild)
+
+      {:error, error} ->
+        # Refused here too: it stays pending for the next change.
+        with {:ok, _} <- refused(error, session, guild), do: :ok
+    end
+  end
+
+  # A message has one thread, with the message's ID.
+  defp start_thread(session) do
+    name = Payloads.truncate(session.title, 100)
+
+    case API.start_thread(session.discord_channel_id, session.discord_message_id, name) do
+      {:ok, _} -> :ok
+      {:error, %Error{code: @thread_exists}} -> :ok
+      {:error, error} -> {:error, error}
+    end
+  end
+
+  defp post_all(messages, channel_id, session) do
+    Enum.reduce_while(messages, :ok, fn message, :ok ->
+      message = Map.merge(message, %{nonce: nonce(session, message), enforce_nonce: true})
+
+      case API.create_message(channel_id, message) do
+        {:ok, _} -> {:cont, :ok}
+        {:error, error} -> {:halt, {:error, error}}
+      end
+    end)
+  end
+
+  defp people(session, guild) do
+    session =
+      Ash.load!(session, [participants: :user, interests: :user],
+        tenant: guild,
+        authorize?: false
+      )
+
+    (session.participants ++ session.interests)
+    |> Enum.map(& &1.user.discord_id)
+    |> Enum.uniq()
+    |> Enum.sort()
+  end
+
+  # `nil` if it has been merged into another since.
+  defp announced_venue(session, guild) do
+    case Ash.get(Venue, session.announced_venue_id, tenant: guild, authorize?: false) do
+      {:ok, venue} -> venue
+      {:error, _} -> nil
+    end
+  end
+
+  defp mark_announced(session, guild) do
+    told = %{
+      starts_at: session.starts_at,
+      ends_at: session.ends_at,
+      venue_id: session.venue_id,
+      status: session.status
+    }
+
+    if session.late_announcement_pending? or told != announced(session) do
+      update!(session, guild, :mark_announced, Map.put(told, :version, session.sync_version))
+    end
+
+    :ok
+  end
+
+  defp announced(session) do
+    %{
+      starts_at: session.announced_starts_at,
+      ends_at: session.announced_ends_at,
+      venue_id: session.announced_venue_id,
+      status: session.announced_status
+    }
   end
 
   ## Results
