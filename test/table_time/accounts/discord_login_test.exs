@@ -48,4 +48,15 @@ defmodule TableTime.Accounts.DiscordLoginTest do
 
     assert user.id == bot_made.id
   end
+
+  test "using the bot later keeps the login's tokens" do
+    {:ok, user} = register(%{"id" => "903", "username" => "kim"})
+
+    Accounts.upsert_user_from_discord!(%{discord_id: 903, username: "kim"}, authorize?: false)
+
+    assert [%{access_token: "token"}] =
+             Accounts.UserIdentity
+             |> Ash.read!(authorize?: false)
+             |> Enum.filter(&(&1.user_id == user.id))
+  end
 end
