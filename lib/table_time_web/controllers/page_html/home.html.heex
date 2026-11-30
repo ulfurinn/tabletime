@@ -1,8 +1,0 @@
-<Layouts.app flash={@flash}>
-  <h1>Table Time</h1>
-  <p>Booking game sessions for Discord servers. Coming soon.</p>
-  <p :if={match?({:ok, _}, @database)}>
-    Database connected (PostgreSQL {elem(@database, 1)}).
-  </p>
-  <p :if={match?({:error, _}, @database)}>Database unavailable.</p>
-</Layouts.app>

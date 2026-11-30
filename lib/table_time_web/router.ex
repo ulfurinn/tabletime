@@ -30,24 +30,26 @@ defmodule TableTimeWeb.Router do
   scope "/", TableTimeWeb do
     pipe_through :browser
 
-    ash_authentication_live_session :authenticated_routes do
-      # in each liveview, add one of the following at the top of the module:
-      #
-      # If an authenticated user must be present:
-      # on_mount {TableTimeWeb.LiveUserAuth, :live_user_required}
-      #
-      # If an authenticated user *may* be present:
-      # on_mount {TableTimeWeb.LiveUserAuth, :live_user_optional}
-      #
-      # If an authenticated user must *not* be present:
-      # on_mount {TableTimeWeb.LiveUserAuth, :live_no_user}
+    ash_authentication_live_session :public do
+      live "/", HomeLive
+    end
+
+    # Each LiveView here mounts LiveUserAuth (sign-in required) and, under
+    # /g/:guild_id, GuildScope (membership required) itself.
+    ash_authentication_live_session :guild do
+      live "/g/:guild_id", SessionLive.Index
+      live "/g/:guild_id/sessions/new", SessionLive.Form, :new
+      live "/g/:guild_id/sessions/:id", SessionLive.Show
+      live "/g/:guild_id/sessions/:id/edit", SessionLive.Form, :edit
+      live "/g/:guild_id/venues", VenueLive.Index
+      live "/g/:guild_id/settings", GuildLive.Settings
+      live "/me", UserLive.Settings
     end
   end
 
   scope "/", TableTimeWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
     auth_routes AuthController, TableTime.Accounts.User, path: "/auth"
 
     sign_out_route AuthController, "/sign-out",

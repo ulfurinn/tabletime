@@ -1,0 +1,158 @@
+defmodule TableTimeWeb.SessionLive.Show do
+  @moduledoc """
+  One session: the details, who's going, join/leave, and for the host or a
+  moderator, edit and cancel. Cancelling asks for confirmation on the page,
+  with the late-change warning when it applies.
+  """
+
+  use TableTimeWeb, :live_view
+
+  alias TableTime.Scheduling
+  alias TableTimeWeb.SessionLive.Components
+
+  on_mount {TableTimeWeb.LiveUserAuth, :live_user_required}
+  on_mount TableTimeWeb.GuildScope
+
+  @impl true
+  def mount(%{"id" => id}, _session, socket) do
+    if connected?(socket) do
+      Phoenix.PubSub.subscribe(
+        TableTime.PubSub,
+        Scheduling.topic(socket.assigns.current_guild, :sessions)
+      )
+    end
+
+    case load(socket, id) do
+      {:ok, session} ->
+        {:ok, socket |> assign(confirm_cancel?: false) |> assign_session(session)}
+
+      {:error, _} ->
+        {:ok,
+         socket
+         |> put_flash(:error, "Session not found.")
+         |> push_navigate(to: ~p"/g/#{socket.assigns.current_guild.id}")}
+    end
+  end
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app
+      flash={@flash}
+      current_user={@current_user}
+      current_guild={@current_guild}
+      guilds={@guilds}
+      moderator?={@moderator?}
+    >
+      <article id="session" class="session-detail">
+        <Components.summary session={@session} guild={@current_guild} user={@current_user} />
+
+        <p :if={@session.venue.address} class="address">{@session.venue.address}</p>
+        <p :if={@session.description} class="description">{@session.description}</p>
+
+        <section :if={@session.planned_games != []} id="planned-games">
+          <h3>Planned games</h3>
+          <ul>
+            <li :for={game <- @session.planned_games}>{game}</li>
+          </ul>
+        </section>
+
+        <Components.participation session={@session} />
+
+        <section id="going">
+          <h3>Going</h3>
+          <p :if={@session.participants == []}>No one yet.</p>
+          <ul>
+            <li :for={participant <- @session.participants}>{participant.user.display_name}</li>
+          </ul>
+        </section>
+
+        <div :if={@can_edit?} class="session-actions">
+          <.button
+            navigate={~p"/g/#{@current_guild.id}/sessions/#{@session.id}/edit"}
+            id="edit-session"
+          >
+            Edit
+          </.button>
+          <.button :if={not @confirm_cancel?} phx-click="cancel" id="cancel-session">
+            Cancel session
+          </.button>
+        </div>
+
+        <div :if={@confirm_cancel?} id="confirm-cancel" class="confirm" role="alertdialog">
+          <p>Cancel “{@session.title}”? Everyone going will be told.</p>
+          <p :if={@late?} class="warning" id="late-warning">
+            {late_warning()}
+          </p>
+          <.button phx-click="confirm_cancel" variant="primary" id="confirm-cancel-button">
+            Yes, cancel it
+          </.button>
+          <.button phx-click="keep" id="keep-session">Keep it</.button>
+        </div>
+      </article>
+    </Layouts.app>
+    """
+  end
+
+  @doc false
+  def late_warning do
+    "People who follow this in their calendar app may not see this change in time. " <>
+      "Discord will notify participants directly."
+  end
+
+  @impl true
+  def handle_event("join", %{"id" => id}, socket), do: socket |> Components.join(id) |> reload()
+  def handle_event("leave", %{"id" => id}, socket), do: socket |> Components.leave(id) |> reload()
+
+  def handle_event("cancel", _params, socket),
+    do: {:noreply, assign(socket, confirm_cancel?: true)}
+
+  def handle_event("keep", _params, socket),
+    do: {:noreply, assign(socket, confirm_cancel?: false)}
+
+  def handle_event("confirm_cancel", _params, socket) do
+    %{session: session, current_user: user, current_guild: guild} = socket.assigns
+
+    case Scheduling.cancel_session(session, actor: user, tenant: guild) do
+      {:ok, _} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Session cancelled.")
+         |> push_navigate(to: ~p"/g/#{guild.id}")}
+
+      {:error, error} ->
+        {:noreply, put_flash(socket, :error, "Couldn't cancel: #{Exception.message(error)}")}
+    end
+  end
+
+  @impl true
+  def handle_info(%Ash.Notifier.Notification{}, socket), do: reload(socket)
+
+  defp reload(socket) do
+    case load(socket, socket.assigns.session.id) do
+      {:ok, session} -> {:noreply, assign_session(socket, session)}
+      {:error, _} -> {:noreply, socket}
+    end
+  end
+
+  defp load(socket, id) do
+    Scheduling.get_session(id,
+      actor: socket.assigns.current_user,
+      tenant: socket.assigns.current_guild,
+      load: Components.session_loads() ++ [participants: [user: [:display_name]]]
+    )
+  end
+
+  defp assign_session(socket, session) do
+    %{current_user: user, current_guild: guild} = socket.assigns
+
+    assign(socket,
+      session: session,
+      page_title: session.title,
+      can_edit?:
+        session.status == :scheduled and
+          Ash.can?({session, :update}, user, tenant: guild),
+      late?: Scheduling.within_late_window?(session.starts_at, guild)
+    )
+  end
+end

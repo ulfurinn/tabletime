@@ -1,6 +1,6 @@
 defmodule TableTime.Health do
   @moduledoc """
-  Checks used by the k8s probes and the placeholder home page.
+  Checks used by the k8s probes.
   """
 
   @doc "Asks the database for its version, which proves the connection works."

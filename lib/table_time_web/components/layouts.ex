@@ -12,27 +12,70 @@ defmodule TableTimeWeb.Layouts do
   embed_templates "layouts/*"
 
   @doc """
-  Renders your app layout.
+  Renders the app layout: a header with the server switcher, the guild's
+  pages and the user's menu, then the page.
 
   ## Examples
 
-      <Layouts.app flash={@flash}>
+      <Layouts.app flash={@flash} current_user={@current_user}>
         <h1>Content</h1>
       </Layouts.app>
 
+      <Layouts.app
+        flash={@flash}
+        current_user={@current_user}
+        current_guild={@current_guild}
+        guilds={@guilds}
+        moderator?={@moderator?}
+      >
+        ...
+      </Layouts.app>
   """
   attr :flash, :map, required: true, doc: "the map of flash messages"
-
-  attr :current_scope, :map,
-    default: nil,
-    doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
+  attr :current_user, :map, default: nil, doc: "the signed-in user, if any"
+  attr :current_guild, :map, default: nil, doc: "the guild the page belongs to, if any"
+  attr :guilds, :list, default: [], doc: "the user's guilds, for the switcher"
+  attr :moderator?, :boolean, default: false, doc: "whether the user moderates the guild"
 
   slot :inner_block, required: true
 
   def app(assigns) do
     ~H"""
     <header class="app-header">
-      <a href="/">TableTime</a>
+      <nav class="app-nav" aria-label="Main">
+        <.link navigate={~p"/"} class="brand">Table Time</.link>
+
+        <details :if={@guilds != []} class="guild-switcher" id="guild-switcher">
+          <summary>{if @current_guild, do: @current_guild.name, else: gettext("Servers")}</summary>
+          <ul>
+            <li :for={guild <- @guilds}>
+              <.link
+                navigate={~p"/g/#{guild.id}"}
+                aria-current={@current_guild && guild.id == @current_guild.id && "page"}
+              >
+                {guild.name}
+              </.link>
+            </li>
+          </ul>
+        </details>
+
+        <ul :if={@current_guild} class="guild-nav">
+          <li><.link navigate={~p"/g/#{@current_guild.id}"}>{gettext("Sessions")}</.link></li>
+          <li><.link navigate={~p"/g/#{@current_guild.id}/venues"}>{gettext("Venues")}</.link></li>
+          <li :if={@moderator?}>
+            <.link navigate={~p"/g/#{@current_guild.id}/settings"}>{gettext("Settings")}</.link>
+          </li>
+        </ul>
+      </nav>
+
+      <nav class="user-nav" aria-label="Account">
+        <%= if @current_user do %>
+          <.link navigate={~p"/me"} id="user-menu">{display_name(@current_user)}</.link>
+          <.link href={~p"/sign-out"} id="sign-out">{gettext("Sign out")}</.link>
+        <% else %>
+          <.link href={~p"/sign-in"} id="sign-in">{gettext("Sign in")}</.link>
+        <% end %>
+      </nav>
     </header>
 
     <main class="app-main">
@@ -43,6 +86,8 @@ defmodule TableTimeWeb.Layouts do
     <.connection_status />
     """
   end
+
+  defp display_name(user), do: user.global_name || user.username
 
   @doc """
   A small, muted notice shown while the LiveView is reconnecting.

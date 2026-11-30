@@ -28,11 +28,26 @@ defmodule TableTimeWeb.ConnCase do
       import Plug.Conn
       import Phoenix.ConnTest
       import TableTimeWeb.ConnCase
+      import TableTime.Fixtures
     end
   end
 
   setup tags do
     TableTime.DataCase.setup_sandbox(tags)
     {:ok, conn: Phoenix.ConnTest.build_conn()}
+  end
+
+  @doc """
+  Signs `user` in on `conn`, the way a successful Discord login does: a
+  stored token in the session.
+  """
+  def log_in_user(conn, user) do
+    {:ok, token, _claims} = AshAuthentication.Jwt.token_for_user(user)
+
+    conn
+    |> Phoenix.ConnTest.init_test_session(%{})
+    |> AshAuthentication.Plug.Helpers.store_in_session(
+      Ash.Resource.put_metadata(user, :token, token)
+    )
   end
 end

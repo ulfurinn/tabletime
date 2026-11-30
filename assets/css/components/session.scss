@@ -1,0 +1,97 @@
+// Session lists, cards and details, and the venue list.
+@layer components {
+  .session-list,
+  .venue-list {
+    display: grid;
+    gap: var(--space);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    // The empty state shows only when it's the list's only child.
+    > .empty {
+      display: none;
+      color: var(--color-muted);
+
+      &:only-child {
+        display: block;
+      }
+    }
+  }
+
+  .session-card,
+  .venue-list > li {
+    padding: var(--space);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+  }
+
+  .session-summary {
+    h2 {
+      margin: 0;
+      font-size: var(--step-1);
+    }
+
+    .meta {
+      margin: 0.25rem 0 0;
+      color: var(--color-muted);
+    }
+  }
+
+  .participation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space);
+    margin-top: calc(var(--space) / 2);
+
+    .counts {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .full {
+      color: var(--color-muted);
+    }
+  }
+
+  .badge {
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    background: var(--color-surface);
+    color: var(--color-muted);
+    font-size: 0.75em;
+    font-weight: 500;
+    vertical-align: middle;
+  }
+
+  .session-actions,
+  .venue-list .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--space) / 2);
+  }
+
+  .venue-list .address {
+    color: var(--color-muted);
+    margin-inline-start: 0.5em;
+  }
+
+  .confirm {
+    padding: var(--space);
+    border: 1px solid var(--color-error);
+    border-radius: var(--radius);
+  }
+
+  .warning {
+    padding: calc(var(--space) / 2) var(--space);
+    border-inline-start: 3px solid var(--color-error);
+    background: var(--color-surface);
+  }
+
+  .advanced summary {
+    margin-bottom: calc(var(--space) / 2);
+    color: var(--color-muted);
+    cursor: pointer;
+  }
+}
