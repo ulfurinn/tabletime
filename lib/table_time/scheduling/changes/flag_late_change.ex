@@ -18,13 +18,21 @@ defmodule TableTime.Scheduling.Changes.FlagLateChange do
 
   use Ash.Resource.Change
 
+  require Ash.Expr
+
   @impl true
   def change(changeset, opts, _context) do
     late? = (opts[:cancel?] || relevant_change?(changeset)) && within_window?(changeset)
     changeset = Ash.Changeset.force_change_attribute(changeset, :late_change?, late? == true)
 
     if late? do
-      Ash.Changeset.force_change_attribute(changeset, :late_announcement_pending?, true)
+      # Written whatever the record says: it may have been loaded while an
+      # earlier change was pending, and Ash skips changes that change nothing.
+      Ash.Changeset.atomic_update(
+        changeset,
+        :late_announcement_pending?,
+        Ash.Expr.expr(true)
+      )
     else
       changeset
     end

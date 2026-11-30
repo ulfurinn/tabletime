@@ -140,6 +140,17 @@ defmodule TableTime.Discord.AnnouncementTest do
     assert content =~ "Game café"
   end
 
+  test "a change on a record loaded before the last one was announced is announced too", ctx do
+    moved = move(ctx, 8)
+    assert moved.late_announcement_pending?
+    sync(ctx)
+    assert [_] = thread_posts()
+
+    Scheduling.cancel_session!(moved, tenant: ctx.guild, authorize?: false)
+    sync(ctx)
+    assert [_] = thread_posts()
+  end
+
   test "a late cancellation is announced, once", ctx do
     Scheduling.cancel_session!(ctx.session, tenant: ctx.guild, authorize?: false)
     sync(ctx)
