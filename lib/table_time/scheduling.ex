@@ -29,6 +29,9 @@ defmodule TableTime.Scheduling do
       define :update_session, action: :update
       define :get_session, action: :read, get_by: [:id]
       define :list_sessions, action: :read
+      define :list_upcoming_sessions, action: :upcoming
+      define :cancel_session, action: :cancel
+      define :complete_session, action: :complete
     end
   end
 end

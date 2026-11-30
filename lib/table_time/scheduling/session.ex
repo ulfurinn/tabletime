@@ -11,7 +11,8 @@ defmodule TableTime.Scheduling.Session do
   use Ash.Resource,
     otp_app: :table_time,
     domain: TableTime.Scheduling,
-    data_layer: AshPostgres.DataLayer
+    data_layer: AshPostgres.DataLayer,
+    extensions: [AshStateMachine]
 
   alias TableTime.Scheduling.Changes
 
@@ -30,8 +31,28 @@ defmodule TableTime.Scheduling.Session do
     end
   end
 
+  # The session's lifecycle. Actions request a state with
+  # `transition_state/1`, and AshStateMachine refuses transitions that aren't
+  # listed here.
+  state_machine do
+    state_attribute :status
+    initial_states [:scheduled]
+    default_initial_state :scheduled
+
+    transitions do
+      transition :cancel, from: :scheduled, to: :cancelled
+      transition :complete, from: :scheduled, to: :completed
+    end
+  end
+
   actions do
     defaults [:read]
+
+    read :upcoming do
+      description "Scheduled sessions that haven't ended yet, soonest first."
+      filter expr(status == :scheduled and ends_at > now())
+      prepare build(sort: [starts_at: :asc])
+    end
 
     create :create do
       primary? true
@@ -62,6 +83,9 @@ defmodule TableTime.Scheduling.Session do
       argument :starts_at_local, :naive_datetime
       argument :ends_at_local, :naive_datetime
 
+      validate attribute_equals(:status, :scheduled),
+        message: "only scheduled sessions can be changed"
+
       change manage_relationship(:venue_id, :venue, type: :append_and_remove)
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
       change Changes.SetTimesFromLocal
@@ -71,6 +95,27 @@ defmodule TableTime.Scheduling.Session do
         where: [changing(:starts_at)]
 
       validate compare(:ends_at, greater_than: :starts_at), message: "must be after the start"
+      change Changes.FlagLateChange
+      change set_attribute(:needs_discord_sync?, true)
+    end
+
+    update :cancel do
+      require_atomic? false
+      change transition_state(:cancelled)
+      change {Changes.FlagLateChange, cancel?: true}
+      change set_attribute(:needs_discord_sync?, true)
+    end
+
+    update :complete do
+      change transition_state(:completed)
+      change set_attribute(:late_change?, false)
+      change set_attribute(:needs_discord_sync?, true)
+    end
+
+    update :mark_synced do
+      description "Records the Discord copies after a sync (ULF-52)."
+      accept [:discord_event_id, :discord_message_id]
+      change set_attribute(:needs_discord_sync?, false)
     end
   end
 
@@ -117,6 +162,28 @@ defmodule TableTime.Scheduling.Session do
     attribute :planned_games, {:array, :string} do
       allow_nil? false
       default []
+      public? true
+    end
+
+    attribute :late_change?, :boolean do
+      description "Whether the last change was a late one; see `Changes.FlagLateChange`."
+      allow_nil? false
+      default false
+      public? true
+    end
+
+    attribute :needs_discord_sync?, :boolean do
+      description "Set by every change; the Discord sync (ULF-52) clears it."
+      allow_nil? false
+      default true
+      public? true
+    end
+
+    attribute :discord_event_id, :integer do
+      public? true
+    end
+
+    attribute :discord_message_id, :integer do
       public? true
     end
 
