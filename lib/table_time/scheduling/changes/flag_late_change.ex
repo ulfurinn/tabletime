@@ -2,7 +2,7 @@ defmodule TableTime.Scheduling.Changes.FlagLateChange do
   @moduledoc """
   Sets `late_change?` on a session for the change being made, and, when it is
   late, `late_announcement_pending?`, which stays set until Discord has been
-  told.
+  told. If it isn't the host's own change, the host is to be told too.
 
   A change is late when it moves the time or the venue, or cancels the
   session, within the guild's late-change window before the start. Calendar
@@ -21,22 +21,28 @@ defmodule TableTime.Scheduling.Changes.FlagLateChange do
   require Ash.Expr
 
   @impl true
-  def change(changeset, opts, _context) do
+  def change(changeset, opts, context) do
     late? = (opts[:cancel?] || relevant_change?(changeset)) && within_window?(changeset)
     changeset = Ash.Changeset.force_change_attribute(changeset, :late_change?, late? == true)
 
     if late? do
-      # Written whatever the record says: it may have been loaded while an
-      # earlier change was pending, and Ash skips changes that change nothing.
-      Ash.Changeset.atomic_update(
-        changeset,
-        :late_announcement_pending?,
-        Ash.Expr.expr(true)
-      )
+      changeset
+      |> set(:late_announcement_pending?)
+      |> tell_host(context.actor)
     else
       changeset
     end
   end
+
+  # The host knows of their own change. One made in Discord itself, by removing
+  # the event, comes without an actor.
+  defp tell_host(%{data: %{host_id: host_id}} = changeset, %{id: host_id}), do: changeset
+  defp tell_host(changeset, _actor), do: set(changeset, :late_announcement_to_host?)
+
+  # Written whatever the record says: it may have been loaded while an earlier
+  # change was pending, and Ash skips changes that change nothing.
+  defp set(changeset, attribute),
+    do: Ash.Changeset.atomic_update(changeset, attribute, Ash.Expr.expr(true))
 
   defp relevant_change?(changeset) do
     venue_id = Ash.Changeset.get_argument(changeset, :venue_id)

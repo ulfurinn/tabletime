@@ -49,7 +49,7 @@ defmodule TableTime.Discord.SessionSyncTest do
   end
 
   defp cancel(ctx, session),
-    do: Scheduling.cancel_session!(session, tenant: ctx.guild, authorize?: false)
+    do: Scheduling.cancel_session!(session, actor: ctx.host, tenant: ctx.guild, authorize?: false)
 
   defp start_now(session) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
@@ -218,6 +218,7 @@ defmodule TableTime.Discord.SessionSyncTest do
     Scheduling.update_session!(
       session,
       %{starts_at_local: local_in(3, 18), ends_at_local: local_in(3, 23)},
+      actor: ctx.host,
       tenant: ctx.guild,
       authorize?: false
     )

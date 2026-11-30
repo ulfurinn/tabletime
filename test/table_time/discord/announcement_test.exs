@@ -52,7 +52,7 @@ defmodule TableTime.Discord.AnnouncementTest do
   defp edit(ctx, attrs) do
     ctx
     |> reload()
-    |> Scheduling.update_session!(attrs, tenant: ctx.guild, authorize?: false)
+    |> Scheduling.update_session!(attrs, actor: ctx.host, tenant: ctx.guild, authorize?: false)
   end
 
   defp move(ctx, hours) do
@@ -183,6 +183,72 @@ defmodule TableTime.Discord.AnnouncementTest do
     assert [%{"content" => content}] = thread_posts()
     assert content =~ "Elsewhere"
     refute content =~ "time"
+  end
+
+  describe "the host, who isn't going" do
+    # Not among the people the other tests expect.
+    defp late_move(ctx, actor) do
+      ctx
+      |> reload()
+      |> Scheduling.update_session!(
+        %{starts_at_local: hours_from_now(8), ends_at_local: hours_from_now(11)},
+        actor: actor,
+        tenant: ctx.guild,
+        authorize?: false
+      )
+    end
+
+    defp host_mentioned?(ctx) do
+      assert [message] = thread_posts()
+      to_string(ctx.host.discord_id) in message["allowed_mentions"]["users"]
+    end
+
+    test "is told of a moderator's change", ctx do
+      late_move(ctx, member_fixture(ctx.guild, %{manage_events?: true}))
+      sync(ctx)
+      assert host_mentioned?(ctx)
+    end
+
+    test "is told of a cancellation nobody is known for", ctx do
+      Scheduling.cancel_session!(ctx.session, tenant: ctx.guild, authorize?: false)
+      sync(ctx)
+      assert host_mentioned?(ctx)
+    end
+
+    test "isn't told of their own change", ctx do
+      late_move(ctx, ctx.host)
+      sync(ctx)
+      refute host_mentioned?(ctx)
+    end
+
+    test "is told when their own change follows someone else's", ctx do
+      late_move(ctx, member_fixture(ctx.guild, %{manage_events?: true}))
+      ctx |> reload() |> Scheduling.cancel_session!(actor: ctx.host, tenant: ctx.guild)
+      sync(ctx)
+      assert host_mentioned?(ctx)
+    end
+
+    test "isn't told of their own change after hearing of someone else's", ctx do
+      late_move(ctx, member_fixture(ctx.guild, %{manage_events?: true}))
+      sync(ctx)
+      assert host_mentioned?(ctx)
+
+      ctx |> reload() |> Scheduling.cancel_session!(actor: ctx.host, tenant: ctx.guild)
+      sync(ctx)
+      refute host_mentioned?(ctx)
+    end
+
+    test "is told even if nobody is going", ctx do
+      for participant <- Scheduling.list_participants!(tenant: ctx.guild, authorize?: false),
+          do: Scheduling.leave_session!(participant, tenant: ctx.guild, authorize?: false)
+
+      for interest <- Scheduling.list_interests!(tenant: ctx.guild, authorize?: false),
+          do: Scheduling.unmark_interested!(interest, tenant: ctx.guild, authorize?: false)
+
+      late_move(ctx, member_fixture(ctx.guild, %{manage_events?: true}))
+      sync(ctx)
+      assert host_mentioned?(ctx)
+    end
   end
 
   test "someone both going and interested is mentioned once", ctx do

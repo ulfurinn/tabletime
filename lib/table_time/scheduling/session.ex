@@ -237,6 +237,11 @@ defmodule TableTime.Scheduling.Session do
                :late_announcement_pending?,
                expr(late_announcement_pending? and sync_version > ^arg(:version))
              )
+
+      change atomic_update(
+               :late_announcement_to_host?,
+               expr(late_announcement_to_host? and sync_version > ^arg(:version))
+             )
     end
   end
 
@@ -339,6 +344,12 @@ defmodule TableTime.Scheduling.Session do
 
     attribute :late_announcement_pending?, :boolean do
       description "Whether a late change still has to be announced on Discord. Later edits don't clear it."
+      allow_nil? false
+      default false
+    end
+
+    attribute :late_announcement_to_host?, :boolean do
+      description "Whether someone other than the host made a late change that's still to be announced."
       allow_nil? false
       default false
     end

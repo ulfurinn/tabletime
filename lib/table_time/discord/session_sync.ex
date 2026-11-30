@@ -297,15 +297,20 @@ defmodule TableTime.Discord.SessionSync do
     end)
   end
 
+  # Everyone going and interested, and the host if it's news to them.
   defp people(session, guild) do
     session =
-      Ash.load!(session, [participants: :user, interests: :user],
+      Ash.load!(session, [:host, participants: :user, interests: :user],
         tenant: guild,
         authorize?: false
       )
 
+    host = if session.late_announcement_to_host?, do: [session.host], else: []
+
     (session.participants ++ session.interests)
-    |> Enum.map(& &1.user.discord_id)
+    |> Enum.map(& &1.user)
+    |> Enum.concat(host)
+    |> Enum.map(& &1.discord_id)
     |> Enum.uniq()
     |> Enum.sort()
   end
