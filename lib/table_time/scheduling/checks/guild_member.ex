@@ -1,7 +1,7 @@
 defmodule TableTime.Scheduling.Checks.GuildMember do
   @moduledoc """
   A policy check: the actor is a member of the guild the request is scoped
-  to (its tenant). With `moderator?: true`, the actor must also be allowed
+  to (its tenant), and the bot is still in it. With `moderator?: true`, the actor must also be allowed
   to manage events there.
 
       authorize_if TableTime.Scheduling.Checks.GuildMember
@@ -32,7 +32,7 @@ defmodule TableTime.Scheduling.Checks.GuildMember do
 
       guild_id ->
         GuildMembership
-        |> Ash.Query.filter(user_id == ^user_id and guild_id == ^guild_id)
+        |> Ash.Query.filter(user_id == ^user_id and guild_id == ^guild_id and guild.active?)
         |> then(fn query ->
           if opts[:moderator?], do: Ash.Query.filter(query, manage_events?), else: query
         end)

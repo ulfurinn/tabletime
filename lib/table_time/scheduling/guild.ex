@@ -32,6 +32,20 @@ defmodule TableTime.Scheduling.Guild do
       validate {TableTime.Validations.TimeZone, attribute: :default_timezone}
     end
 
+    update :setup do
+      description "Chooses the booking channel and the time zone; see `/tabletime-setup`."
+      require_atomic? false
+      accept [:booking_channel_id, :default_timezone]
+      require_attributes [:booking_channel_id, :default_timezone]
+      validate {TableTime.Validations.TimeZone, attribute: :default_timezone}
+      change TableTime.Scheduling.Changes.RequestUpcomingSyncs
+    end
+
+    update :deactivate do
+      description "The bot was removed from the server. Its data stays, but nobody can use it."
+      change set_attribute(:active?, false)
+    end
+
     update :rotate_ics_token do
       require_atomic? false
       change set_attribute(:ics_token, &TableTime.RandomToken.generate/0)
@@ -40,14 +54,20 @@ defmodule TableTime.Scheduling.Guild do
 
   policies do
     policy action_type(:read) do
-      authorize_if expr(exists(memberships, user_id == ^actor(:id)))
+      authorize_if expr(active? and exists(memberships, user_id == ^actor(:id)))
     end
 
     policy action([:update_settings, :rotate_ics_token]) do
-      authorize_if expr(exists(memberships, user_id == ^actor(:id) and manage_events?))
+      authorize_if expr(
+                     active? and exists(memberships, user_id == ^actor(:id) and manage_events?)
+                   )
     end
 
-    # `provision` has no policy: only the login sync and the bot run it.
+    policy action(:setup) do
+      authorize_if expr(active? and exists(memberships, user_id == ^actor(:id) and manage_guild?))
+    end
+
+    # `provision` and `deactivate` have no policy: only the login sync and the bot run them.
   end
 
   attributes do
@@ -98,6 +118,12 @@ defmodule TableTime.Scheduling.Guild do
 
   relationships do
     has_many :memberships, TableTime.Accounts.GuildMembership
+  end
+
+  calculations do
+    calculate :set_up?, :boolean, expr(not is_nil(booking_channel_id)) do
+      description "Whether `/tabletime-setup` has been run."
+    end
   end
 
   identities do

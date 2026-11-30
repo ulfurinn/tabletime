@@ -33,8 +33,11 @@ defmodule TableTime.Scheduling do
     resource TableTime.Scheduling.Guild do
       define :provision_guild, action: :provision, args: [:discord_id, :name]
       define :get_guild, action: :read, get_by: [:id]
+      define :get_guild_by_discord_id, action: :read, get_by: [:discord_id]
       define :list_guilds, action: :read, default_options: [query: [sort: [name: :asc]]]
       define :update_guild_settings, action: :update_settings
+      define :setup_guild, action: :setup
+      define :deactivate_guild, action: :deactivate
       define :rotate_guild_ics_token, action: :rotate_ics_token
     end
 
