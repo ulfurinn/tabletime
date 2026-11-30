@@ -23,7 +23,22 @@ both receive and handle every event.
 export DISCORD_TOKEN=... DISCORD_CLIENT_ID=... DISCORD_CLIENT_SECRET=...
 ```
 
-Its OAuth redirect URL is `http://localhost:4000/auth/discord/callback`.
+Its OAuth2 redirect URL is `http://localhost:4000/auth/user/discord/callback`
+(prod: `https://<PHX_HOST>/auth/user/discord/callback`); add it under OAuth2 →
+Redirects in the Developer Portal. Logging in needs `DISCORD_TOKEN` too: the
+login lists the servers the user shares with the bot, and only those appear
+in Table Time.
+
+## Domain
+
+The booking core is built with Ash. `TableTime.Accounts` holds users (one per
+Discord account, created at login or on first contact with the bot), their
+Discord identities and their guild memberships. `TableTime.Scheduling` holds
+guilds and, scoped to each guild through Ash attribute multitenancy, venues,
+sessions, participants and interest. Every change goes through an Ash action
+with policies (members book, hosts edit, members who can manage events
+moderate) and is broadcast over PubSub on `guild:<id>:sessions` /
+`guild:<id>:venues`.
 
 ## Deploying
 
