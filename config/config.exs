@@ -16,7 +16,9 @@ config :table_time, Oban,
   notifier: Oban.Notifiers.Postgres,
   # Queues are set in runtime.exs, per role (web or bot). Config deep-merges
   # keyword lists, so queues listed here would be added to both roles.
-  lifeline: [rescue_after: {2, :hours}],
+  # Jobs take seconds. One left behind by a killed node holds back its
+  # session's next ones until it's rescued.
+  lifeline: [rescue_after: {10, :minutes}],
   pruner: [max_age: {1, :day}],
   repo: TableTime.Repo,
   cron: [crontab: []]

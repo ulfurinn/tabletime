@@ -357,6 +357,14 @@ defmodule TableTime.Discord.SessionSyncTest do
     assert reload(ctx, ahead).status == :scheduled
   end
 
+  # A killed job holds back its session's next ones until it's rescued.
+  test "jobs of a node that was killed are rescued within minutes" do
+    assert {minutes, :minutes} =
+             Application.fetch_env!(:table_time, Oban)[:lifeline][:rescue_after]
+
+    assert minutes <= 10
+  end
+
   test "each role can run with only its own queues" do
     for queues <- [[default: 10], [discord: 5]] do
       base = Keyword.put(Application.fetch_env!(:table_time, Oban), :queues, queues)
