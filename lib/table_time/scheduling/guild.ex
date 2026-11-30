@@ -1,0 +1,96 @@
+defmodule TableTime.Scheduling.Guild do
+  @moduledoc """
+  A Discord server that has the bot. It's the tenant of every other
+  scheduling resource, so it's global itself.
+  """
+
+  use Ash.Resource,
+    otp_app: :table_time,
+    domain: TableTime.Scheduling,
+    data_layer: AshPostgres.DataLayer
+
+  postgres do
+    table "guilds"
+    repo TableTime.Repo
+  end
+
+  actions do
+    defaults [:read]
+
+    create :provision do
+      description "Records a Discord server the bot is in, or refreshes its name."
+      accept [:discord_id, :name]
+      upsert? true
+      upsert_identity :unique_discord_id
+      upsert_fields [:name, :active?, :updated_at]
+      change set_attribute(:active?, true)
+    end
+
+    update :update_settings do
+      accept [:default_timezone, :late_change_window_hours]
+      validate {TableTime.Validations.TimeZone, attribute: :default_timezone}
+    end
+
+    update :rotate_ics_token do
+      require_atomic? false
+      change set_attribute(:ics_token, &TableTime.RandomToken.generate/0)
+    end
+  end
+
+  attributes do
+    uuid_v7_primary_key :id
+
+    attribute :discord_id, :integer do
+      allow_nil? false
+      public? true
+    end
+
+    attribute :name, :string do
+      allow_nil? false
+      public? true
+    end
+
+    attribute :booking_channel_id, :integer do
+      public? true
+    end
+
+    attribute :default_timezone, :string do
+      allow_nil? false
+      default "Etc/UTC"
+      public? true
+    end
+
+    attribute :late_change_window_hours, :integer do
+      description "A time or venue change or a cancellation this close to the start is a late change."
+      allow_nil? false
+      default 24
+      constraints min: 0
+      public? true
+    end
+
+    attribute :active?, :boolean do
+      allow_nil? false
+      default true
+      public? true
+    end
+
+    attribute :ics_token, :string do
+      allow_nil? false
+      default &TableTime.RandomToken.generate/0
+      sensitive? true
+    end
+
+    timestamps()
+  end
+
+  identities do
+    identity :unique_discord_id, [:discord_id]
+    identity :unique_ics_token, [:ics_token]
+  end
+
+  # Lets callers pass a guild struct as `tenant:`; the tenant value itself is
+  # the guild's id, which is what `guild_id` attributes hold.
+  defimpl Ash.ToTenant do
+    def to_tenant(%{id: id}, _resource), do: id
+  end
+end

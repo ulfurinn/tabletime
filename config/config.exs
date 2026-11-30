@@ -79,7 +79,7 @@ config :table_time, TableTime.Repo,
 config :table_time,
   ecto_repos: [TableTime.Repo],
   generators: [timestamp_type: :utc_datetime_usec, binary_id: true],
-  ash_domains: [TableTime.Accounts]
+  ash_domains: [TableTime.Accounts, TableTime.Scheduling]
 
 # Configure the endpoint
 config :table_time, TableTimeWeb.Endpoint,
