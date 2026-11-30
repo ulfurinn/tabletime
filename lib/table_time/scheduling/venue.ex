@@ -8,7 +8,8 @@ defmodule TableTime.Scheduling.Venue do
     otp_app: :table_time,
     domain: TableTime.Scheduling,
     data_layer: AshPostgres.DataLayer,
-    authorizers: [Ash.Policy.Authorizer]
+    authorizers: [Ash.Policy.Authorizer],
+    notifiers: [Ash.Notifier.PubSub]
 
   postgres do
     table "venues"
@@ -56,6 +57,19 @@ defmodule TableTime.Scheduling.Venue do
     policy action_type([:update, :destroy]) do
       authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
     end
+  end
+
+  # Every successful action broadcasts an `%Ash.Notifier.Notification{}` on
+  # "guild:<guild_id>:venues" (see `TableTime.Scheduling.topic/2`), after the
+  # transaction commits. LiveViews subscribe to it to refresh.
+  pub_sub do
+    module Phoenix.PubSub
+    name TableTime.PubSub
+    prefix "guild"
+
+    publish_all :create, [:guild_id, "venues"]
+    publish_all :update, [:guild_id, "venues"]
+    publish_all :destroy, [:guild_id, "venues"]
   end
 
   multitenancy do

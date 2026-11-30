@@ -13,6 +13,7 @@ defmodule TableTime.Scheduling.Session do
     domain: TableTime.Scheduling,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
+    notifiers: [Ash.Notifier.PubSub],
     extensions: [AshStateMachine]
 
   alias TableTime.Scheduling.Changes
@@ -148,6 +149,19 @@ defmodule TableTime.Scheduling.Session do
     policy action([:complete, :reassign_venue, :request_sync, :mark_synced]) do
       forbid_if always()
     end
+  end
+
+  # Every successful action broadcasts an `%Ash.Notifier.Notification{}` on
+  # "guild:<guild_id>:sessions" (see `TableTime.Scheduling.topic/2`), after the
+  # transaction commits. LiveViews subscribe to it to refresh.
+  pub_sub do
+    module Phoenix.PubSub
+    name TableTime.PubSub
+    prefix "guild"
+
+    publish_all :create, [:guild_id, "sessions"]
+    publish_all :update, [:guild_id, "sessions"]
+    publish_all :destroy, [:guild_id, "sessions"]
   end
 
   multitenancy do

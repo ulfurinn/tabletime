@@ -10,6 +10,15 @@ defmodule TableTime.Scheduling do
   use Ash.Domain,
     otp_app: :table_time
 
+  @doc """
+  The PubSub topic a guild's changes are broadcast on: `:sessions` (sessions,
+  participants and interest) or `:venues`.
+  """
+  @spec topic(Ash.ToTenant.t(), :sessions | :venues) :: String.t()
+  def topic(guild, kind) when kind in [:sessions, :venues] do
+    "guild:#{Ash.ToTenant.to_tenant(guild, __MODULE__.Session)}:#{kind}"
+  end
+
   resources do
     resource TableTime.Scheduling.Guild do
       define :provision_guild, action: :provision, args: [:discord_id, :name]
