@@ -8,6 +8,7 @@ defmodule TableTimeWeb.SessionLive.Show do
   use TableTimeWeb, :live_view
 
   alias TableTime.Scheduling
+  alias TableTime.Scheduling.LateWarning
   alias TableTimeWeb.SessionLive.Components
 
   on_mount {TableTimeWeb.LiveUserAuth, :live_user_required}
@@ -82,7 +83,7 @@ defmodule TableTimeWeb.SessionLive.Show do
         <div :if={@confirm_cancel?} id="confirm-cancel" class="confirm" role="alertdialog">
           <p>Cancel “{@session.title}”? Everyone going will be told.</p>
           <p :if={@late?} class="warning" id="late-warning">
-            {late_warning()}
+            {LateWarning.text()}
           </p>
           <.button phx-click="confirm_cancel" variant="primary" id="confirm-cancel-button">
             Yes, cancel it
@@ -92,12 +93,6 @@ defmodule TableTimeWeb.SessionLive.Show do
       </article>
     </Layouts.app>
     """
-  end
-
-  @doc false
-  def late_warning do
-    "People who follow this in their calendar app may not see this change in time. " <>
-      "Discord will notify participants directly."
   end
 
   @impl true

@@ -20,7 +20,8 @@ defmodule TableTime.Application do
       {DNSCluster, query: Application.get_env(:table_time, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: TableTime.PubSub},
       TableTimeWeb.Endpoint,
-      {AshAuthentication.Supervisor, [otp_app: :table_time]}
+      {AshAuthentication.Supervisor, [otp_app: :table_time]},
+      TableTime.Discord.Drafts
       | TableTime.Discord.Bot.children(bot_enabled?, discord_token)
     ]
 

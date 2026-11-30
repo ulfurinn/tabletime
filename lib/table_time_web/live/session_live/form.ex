@@ -13,9 +13,9 @@ defmodule TableTimeWeb.SessionLive.Form do
   use TableTimeWeb, :live_view
 
   alias TableTime.Scheduling
+  alias TableTime.Scheduling.LateWarning
   alias TableTime.Scheduling.Session
   alias TableTime.TimeZones
-  alias TableTimeWeb.SessionLive.Show
   alias TableTimeWeb.TimeFormat
 
   on_mount {TableTimeWeb.LiveUserAuth, :live_user_required}
@@ -122,7 +122,7 @@ defmodule TableTimeWeb.SessionLive.Form do
           />
         </details>
 
-        <p :if={@late?} class="warning" id="late-warning">{Show.late_warning()}</p>
+        <p :if={@late?} class="warning" id="late-warning">{LateWarning.text()}</p>
 
         <.button variant="primary" id="save-session" phx-disable-with="Saving…">
           {if @session, do: "Save changes", else: "Book it"}

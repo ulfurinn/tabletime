@@ -29,11 +29,14 @@ defmodule TableTime.Discord.ErrorText do
   defp prefix(field) when field in [nil, :session_id, :status, :default_timezone], do: ""
   defp prefix(field), do: "#{name(field)} "
 
+  defp name(field) when field in [:starts_at, :starts_at_local], do: "start"
+  defp name(field) when field in [:ends_at, :ends_at_local], do: "end"
+
   defp name(field),
     do:
       field
       |> to_string()
-      |> String.replace(~r/_(at_local|at|id)$/, "")
+      |> String.replace(~r/_id$/, "")
       |> String.replace("_", " ")
 
   defp capitalize(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest

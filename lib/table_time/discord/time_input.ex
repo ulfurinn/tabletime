@@ -1,0 +1,213 @@
+defmodule TableTime.Discord.TimeInput do
+  @moduledoc """
+  Reads the times people type in Discord, which has no date picker, as
+  wall-clock times: `fri 19:00`, `tomorrow 7pm`, `4 dec 19:00`,
+  `2026-12-04 19:00`; and for the end `23:00`, `+4h` or a full date.
+
+  Forms that mean different days to different people, such as `4/12`, aren't
+  guessed at.
+  """
+
+  @weekdays ~w(monday tuesday wednesday thursday friday saturday sunday)
+  @months ~w(january february march april may june july august september october november december)
+
+  @start_error "I couldn't read that start. Try something like fri 19:00, tomorrow 7pm, " <>
+                 "4 dec 19:00 or 2026-12-04 19:00."
+  @end_error "I couldn't read that end. Try something like 23:00 or +4h."
+
+  @doc "Reads a start, in the time zone `tz`, as of `now`."
+  @spec parse_start(String.t(), String.t(), DateTime.t()) ::
+          {:ok, NaiveDateTime.t()} | {:error, String.t()}
+  def parse_start(text, tz, now \\ DateTime.utc_now()) do
+    local_now = now |> DateTime.shift_zone!(tz) |> DateTime.to_naive()
+
+    with {:ok, date, time} <- split(normalize(text)),
+         {:ok, time} <- time(time),
+         {:ok, date} <- date(date, time, local_now) do
+      check_gap(NaiveDateTime.new!(date, time), tz)
+    else
+      _ -> {:error, @start_error}
+    end
+  end
+
+  @doc "Reads an end, relative to the start."
+  @spec parse_end(String.t(), NaiveDateTime.t()) ::
+          {:ok, NaiveDateTime.t()} | {:error, String.t()}
+  def parse_end(text, start) do
+    text = normalize(text)
+
+    with :error <- duration(text, start),
+         :error <- end_time(text, start),
+         :error <- full(text) do
+      {:error, @end_error}
+    end
+  end
+
+  @doc "A start, in a form that reads back."
+  @spec format_start(NaiveDateTime.t()) :: String.t()
+  def format_start(start), do: Calendar.strftime(start, "%Y-%m-%d %H:%M")
+
+  @doc "An end, in a form that reads back with the same start."
+  @spec format_end(NaiveDateTime.t(), NaiveDateTime.t()) :: String.t()
+  def format_end(ends, start) do
+    short = Calendar.strftime(ends, "%H:%M")
+    if parse_end(short, start) == {:ok, ends}, do: short, else: format_start(ends)
+  end
+
+  defp normalize(text),
+    do: text |> String.downcase() |> String.trim() |> String.replace(~r/\s+/, " ")
+
+  defp split(text) do
+    case Regex.run(~r/^(.+?),? (?:at )?(\d{1,2}(?:[:.]\d{2})?(?: ?[ap]m)?)$/, text) do
+      [_, date, time] -> {:ok, date, time}
+      nil -> :error
+    end
+  end
+
+  ## Times of day
+
+  defp time(text) do
+    case Regex.run(~r/^(\d{1,2})(?:[:.](\d{2}))?(?: ?([ap])m)?$/, text) do
+      [_, hour] -> new_time(hour, "0", nil)
+      [_, hour, minute] -> new_time(hour, minute, nil)
+      [_, hour, "", half] -> new_time(hour, "0", half)
+      [_, hour, minute, half] -> new_time(hour, minute, half)
+      nil -> :error
+    end
+  end
+
+  defp new_time(hour, minute, half) do
+    with {:ok, hour} <- hour(String.to_integer(hour), half),
+         {:ok, time} <- Time.new(hour, String.to_integer(minute), 0) do
+      {:ok, time}
+    else
+      _ -> :error
+    end
+  end
+
+  defp hour(hour, nil), do: {:ok, hour}
+  defp hour(12, "a"), do: {:ok, 0}
+  defp hour(12, "p"), do: {:ok, 12}
+  defp hour(hour, "a") when hour in 1..11, do: {:ok, hour}
+  defp hour(hour, "p") when hour in 1..11, do: {:ok, hour + 12}
+  defp hour(_hour, _half), do: :error
+
+  ## Dates
+
+  defp date("today", _time, now), do: {:ok, NaiveDateTime.to_date(now)}
+  defp date("tomorrow", _time, now), do: {:ok, now |> NaiveDateTime.to_date() |> Date.add(1)}
+
+  defp date(text, time, now) do
+    cond do
+      day = position(@weekdays, text) ->
+        {:ok, next_weekday(day, time, now)}
+
+      match = Regex.run(~r/^(\d{4})-(\d{1,2})-(\d{1,2})$/, text) ->
+        [_, year, month, day] = match
+        new_date(String.to_integer(year), String.to_integer(month), day)
+
+      match = Regex.run(~r/^(\d{1,2}) ([a-z]+)(?: (\d{4}))?$/, text) ->
+        [_, day, month | year] = match
+        month_date(day, month, year, time, now)
+
+      match = Regex.run(~r/^([a-z]+) (\d{1,2})(?: (\d{4}))?$/, text) ->
+        [_, month, day | year] = match
+        month_date(day, month, year, time, now)
+
+      true ->
+        :error
+    end
+  end
+
+  # 1-based, by full name or the first three letters.
+  defp position(names, text) do
+    case Enum.find_index(names, &(text == &1 or text == String.slice(&1, 0, 3))) do
+      nil -> nil
+      index -> index + 1
+    end
+  end
+
+  defp next_weekday(day, time, now) do
+    today = NaiveDateTime.to_date(now)
+    date = Date.add(today, Integer.mod(day - Date.day_of_week(today), 7))
+    if ahead?(date, time, now), do: date, else: Date.add(date, 7)
+  end
+
+  defp month_date(day, month, year, time, now) do
+    case {position(@months, month), year} do
+      {nil, _} -> :error
+      {month, [year]} -> new_date(String.to_integer(year), month, day)
+      {month, []} -> next_date(month, day, time, now)
+    end
+  end
+
+  # The next such date: within eight years, for 29 February.
+  defp next_date(month, day, time, now) do
+    Enum.find_value(now.year..(now.year + 8), :error, fn year ->
+      case new_date(year, month, day) do
+        {:ok, date} -> ahead?(date, time, now) && {:ok, date}
+        :error -> nil
+      end
+    end)
+  end
+
+  defp new_date(year, month, day) do
+    case Date.new(year, month, String.to_integer(day)) do
+      {:ok, date} -> {:ok, date}
+      {:error, _} -> :error
+    end
+  end
+
+  defp ahead?(date, time, now),
+    do: NaiveDateTime.compare(NaiveDateTime.new!(date, time), now) == :gt
+
+  defp check_gap(naive, tz) do
+    case DateTime.from_naive(naive, tz) do
+      {:gap, _, _} ->
+        {:error,
+         "#{Calendar.strftime(naive, "%H:%M")} doesn't exist that day: clocks go forward then."}
+
+      _ ->
+        {:ok, naive}
+    end
+  end
+
+  ## Ends
+
+  defp duration(text, start) do
+    case Regex.run(~r/^\+ ?(?:(\d{1,2}) ?h)? ?(?:(\d{1,3}) ?m)?$/, text) do
+      [_, hours] -> add(start, hours, "0")
+      [_, "", minutes] -> add(start, "0", minutes)
+      [_, hours, minutes] -> add(start, hours, minutes)
+      _ -> :error
+    end
+  end
+
+  defp add(start, hours, minutes) do
+    case String.to_integer(hours) * 60 + String.to_integer(minutes) do
+      0 -> :error
+      minutes -> {:ok, NaiveDateTime.add(start, minutes, :minute)}
+    end
+  end
+
+  defp end_time(text, start) do
+    with {:ok, time} <- time(text) do
+      ends = NaiveDateTime.new!(NaiveDateTime.to_date(start), time)
+
+      if NaiveDateTime.compare(ends, start) == :gt,
+        do: {:ok, ends},
+        else: {:ok, NaiveDateTime.add(ends, 1, :day)}
+    end
+  end
+
+  defp full(text) do
+    with {:ok, date, time} <- split(text),
+         [_, year, month, day] <- Regex.run(~r/^(\d{4})-(\d{1,2})-(\d{1,2})$/, date),
+         {:ok, date} <- new_date(String.to_integer(year), String.to_integer(month), day),
+         {:ok, time} <- time(time) do
+      {:ok, NaiveDateTime.new!(date, time)}
+    else
+      _ -> :error
+    end
+  end
+end
