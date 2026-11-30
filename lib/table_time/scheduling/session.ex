@@ -71,6 +71,7 @@ defmodule TableTime.Scheduling.Session do
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
       change Changes.SetTimesFromLocal
       validate Validations.SessionTimes
+      change Changes.SetAnnouncedBaseline
     end
 
     update :update do
@@ -127,6 +128,29 @@ defmodule TableTime.Scheduling.Session do
       argument :version, :integer, allow_nil?: false
       change set_attribute(:discord_synced_version, arg(:version))
     end
+
+    update :mark_announced do
+      description """
+      Records what people on Discord have been told, as of `version`. A late
+      change made after that version stays pending.
+      """
+
+      argument :version, :integer, allow_nil?: false
+      argument :starts_at, :utc_datetime, allow_nil?: false
+      argument :ends_at, :utc_datetime, allow_nil?: false
+      argument :venue_id, :uuid, allow_nil?: false
+      argument :status, :atom, allow_nil?: false
+
+      change set_attribute(:announced_starts_at, arg(:starts_at))
+      change set_attribute(:announced_ends_at, arg(:ends_at))
+      change set_attribute(:announced_venue_id, arg(:venue_id))
+      change set_attribute(:announced_status, arg(:status))
+
+      change atomic_update(
+               :late_announcement_pending?,
+               expr(late_announcement_pending? and sync_version > ^arg(:version))
+             )
+    end
   end
 
   # Policies are checked on every action called with `authorize?: true` (the
@@ -143,7 +167,14 @@ defmodule TableTime.Scheduling.Session do
       authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
     end
 
-    policy action([:complete, :reassign_venue, :request_sync, :record_discord_ids, :mark_synced]) do
+    policy action([
+             :complete,
+             :reassign_venue,
+             :request_sync,
+             :record_discord_ids,
+             :mark_synced,
+             :mark_announced
+           ]) do
       forbid_if always()
     end
   end
@@ -212,6 +243,23 @@ defmodule TableTime.Scheduling.Session do
       allow_nil? false
       default false
       public? true
+    end
+
+    attribute :late_announcement_pending?, :boolean do
+      description "Whether a late change still has to be announced on Discord. Later edits don't clear it."
+      allow_nil? false
+      default false
+    end
+
+    # What people on Discord were last told, to announce what changed since.
+    attribute :announced_starts_at, :utc_datetime, allow_nil?: false
+    attribute :announced_ends_at, :utc_datetime, allow_nil?: false
+    attribute :announced_venue_id, :uuid, allow_nil?: false
+
+    attribute :announced_status, :atom do
+      allow_nil? false
+      default :scheduled
+      constraints one_of: [:scheduled, :cancelled, :completed]
     end
 
     # Counted rather than a flag: a change made while a sync is running leaves

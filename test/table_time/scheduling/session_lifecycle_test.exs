@@ -137,6 +137,53 @@ defmodule TableTime.Scheduling.SessionLifecycleTest do
     end
   end
 
+  describe "late announcements" do
+    test "a late change stays pending through later edits", ctx do
+      session = session_in(ctx, 12)
+      refute session.late_announcement_pending?
+
+      moved = edit(ctx, session, %{starts_at_local: hours_from_now(13)})
+      assert moved.late_announcement_pending?
+
+      renamed = edit(ctx, moved, %{title: "Renamed"})
+      refute renamed.late_change?
+      assert renamed.late_announcement_pending?
+    end
+
+    test "creating sets the baseline", ctx do
+      session = session_in(ctx, 12)
+
+      assert session.announced_starts_at == session.starts_at
+      assert session.announced_ends_at == session.ends_at
+      assert session.announced_venue_id == session.venue_id
+      assert session.announced_status == :scheduled
+    end
+
+    test "changes leave the baseline alone", ctx do
+      session = session_in(ctx, 12)
+      moved = edit(ctx, session, %{starts_at_local: hours_from_now(13)})
+
+      assert moved.announced_starts_at == session.starts_at
+    end
+
+    test "mark_announced moves the baseline and clears the pending flag", ctx do
+      session = session_in(ctx, 12)
+      moved = edit(ctx, session, %{starts_at_local: hours_from_now(13)})
+      announced = mark_announced(ctx, moved)
+
+      assert announced.announced_starts_at == moved.starts_at
+      refute announced.late_announcement_pending?
+    end
+
+    test "mark_announced keeps a late change made meanwhile pending", ctx do
+      session = session_in(ctx, 12)
+      first = edit(ctx, session, %{starts_at_local: hours_from_now(13)})
+      edit(ctx, first, %{ends_at_local: hours_from_now(18)})
+
+      assert mark_announced(ctx, first).late_announcement_pending?
+    end
+  end
+
   defp needs_sync?(ctx, session) do
     Ash.load!(session, :needs_discord_sync?, tenant: ctx.guild, authorize?: false).needs_discord_sync?
   end
@@ -149,4 +196,14 @@ defmodule TableTime.Scheduling.SessionLifecycleTest do
 
   defp mark_synced(ctx, session, version),
     do: internal(ctx, session, :mark_synced, %{version: version})
+
+  defp mark_announced(ctx, session) do
+    internal(ctx, session, :mark_announced, %{
+      version: session.sync_version,
+      starts_at: session.starts_at,
+      ends_at: session.ends_at,
+      venue_id: session.venue_id,
+      status: session.status
+    })
+  end
 end

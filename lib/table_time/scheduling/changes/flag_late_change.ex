@@ -1,6 +1,8 @@
 defmodule TableTime.Scheduling.Changes.FlagLateChange do
   @moduledoc """
-  Sets `late_change?` on a session for the change being made.
+  Sets `late_change?` on a session for the change being made, and, when it is
+  late, `late_announcement_pending?`, which stays set until Discord has been
+  told.
 
   A change is late when it moves the time or the venue, or cancels the
   session, within the guild's late-change window before the start. Calendar
@@ -19,7 +21,13 @@ defmodule TableTime.Scheduling.Changes.FlagLateChange do
   @impl true
   def change(changeset, opts, _context) do
     late? = (opts[:cancel?] || relevant_change?(changeset)) && within_window?(changeset)
-    Ash.Changeset.force_change_attribute(changeset, :late_change?, late? == true)
+    changeset = Ash.Changeset.force_change_attribute(changeset, :late_change?, late? == true)
+
+    if late? do
+      Ash.Changeset.force_change_attribute(changeset, :late_announcement_pending?, true)
+    else
+      changeset
+    end
   end
 
   defp relevant_change?(changeset) do
