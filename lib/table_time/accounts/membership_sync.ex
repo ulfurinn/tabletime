@@ -7,21 +7,17 @@ defmodule TableTime.Accounts.MembershipSync do
   renamed), the user's membership in it is upserted, and memberships in
   guilds the user left (or the bot left) are deleted, which revokes access.
 
-  `manage_events?` comes from the `permissions` bitfield Discord returns for
-  each of the user's guilds: the owner, Administrator, or Manage Events.
+  `manage_events?` and `manage_guild?` come from the `permissions` bitfield
+  Discord returns for each of the user's guilds; see `TableTime.Discord.Permissions`.
   """
-
-  import Bitwise
 
   require Ash.Query
 
   alias TableTime.Accounts
   alias TableTime.Accounts.GuildMembership
   alias TableTime.Discord.API
+  alias TableTime.Discord.Permissions
   alias TableTime.Scheduling
-
-  @administrator 1 <<< 3
-  @manage_events 1 <<< 33
 
   @spec sync(Accounts.User.t(), String.t()) :: :ok | {:error, term()}
   def sync(user, access_token) do
@@ -34,16 +30,6 @@ defmodule TableTime.Accounts.MembershipSync do
       drop_others(user, guild_ids)
     end
   end
-
-  @doc false
-  def manage_events?(%{"owner" => true}), do: true
-
-  def manage_events?(%{"permissions" => permissions}) do
-    bits = String.to_integer(permissions)
-    (bits &&& (@administrator ||| @manage_events)) != 0
-  end
-
-  def manage_events?(_), do: false
 
   defp sync_one(user, access_token, discord_guild) do
     discord_id = String.to_integer(discord_guild["id"])
@@ -59,13 +45,16 @@ defmodule TableTime.Accounts.MembershipSync do
         {:error, _} -> %{}
       end
 
+    permissions = Permissions.from_user_guild(discord_guild)
+
     Accounts.sync_guild_membership!(
       %{
         user_id: user.id,
         guild_id: guild.id,
         nickname: member["nick"],
         roles: member["roles"] || [],
-        manage_events?: manage_events?(discord_guild)
+        manage_events?: Permissions.manage_events?(permissions),
+        manage_guild?: Permissions.manage_guild?(permissions)
       },
       authorize?: false
     )

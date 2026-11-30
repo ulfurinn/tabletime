@@ -42,7 +42,9 @@ defmodule TableTime.Fixtures do
 
   @doc "A user who is a member of `guild`."
   def member_fixture(guild, attrs \\ %{}) do
-    {membership_attrs, user_attrs} = attrs |> Map.new() |> Map.split([:manage_events?, :nickname])
+    {membership_attrs, user_attrs} =
+      attrs |> Map.new() |> Map.split([:manage_events?, :manage_guild?, :nickname])
+
     user = user_fixture(user_attrs)
     membership_fixture(user, guild, membership_attrs)
     user

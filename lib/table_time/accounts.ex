@@ -20,6 +20,7 @@ defmodule TableTime.Accounts do
 
     resource TableTime.Accounts.GuildMembership do
       define :sync_guild_membership, action: :sync
+      define :sync_guild_membership_profile, action: :sync_profile
       define :list_guild_memberships, action: :read
     end
   end

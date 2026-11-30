@@ -28,11 +28,25 @@ defmodule TableTime.Accounts.GuildMembership do
 
     create :sync do
       description "Records or refreshes a membership from Discord."
-      accept [:user_id, :guild_id, :nickname, :roles, :manage_events?]
+      accept [:user_id, :guild_id, :nickname, :roles, :manage_events?, :manage_guild?]
       upsert? true
       upsert_identity :unique_user_guild
-      upsert_fields [:nickname, :roles, :manage_events?, :synced_at, :updated_at]
+      upsert_fields [:nickname, :roles, :manage_events?, :manage_guild?, :synced_at, :updated_at]
       change set_attribute(:synced_at, &DateTime.utc_now/0)
+    end
+
+    create :sync_profile do
+      description """
+      Records what Discord says about a member where it doesn't include their
+      permissions. A new membership counts as long out of date, so the next
+      refresh computes them.
+      """
+
+      accept [:user_id, :guild_id, :nickname, :roles]
+      upsert? true
+      upsert_identity :unique_user_guild
+      upsert_fields [:nickname, :roles, :updated_at]
+      change set_attribute(:synced_at, ~U[1970-01-01 00:00:00.000000Z])
     end
   end
 
@@ -41,7 +55,8 @@ defmodule TableTime.Accounts.GuildMembership do
       authorize_if expr(user_id == ^actor(:id))
     end
 
-    # `sync` and `destroy` have no policy: only the login sync runs them.
+    # `sync`, `sync_profile` and `destroy` have no policy: only the login sync
+    # and the bot run them.
   end
 
   attributes do
@@ -60,6 +75,13 @@ defmodule TableTime.Accounts.GuildMembership do
 
     attribute :manage_events?, :boolean do
       description "Whether the user can moderate sessions and venues in this guild."
+      allow_nil? false
+      default false
+      public? true
+    end
+
+    attribute :manage_guild?, :boolean do
+      description "Whether the user can set Table Time up in this guild."
       allow_nil? false
       default false
       public? true

@@ -56,6 +56,28 @@ defmodule TableTime.Accounts.MembershipSyncTest do
     refute m[14].manage_events?
   end
 
+  test "manage_guild? comes from ownership, Administrator or Manage Server" do
+    user = user_fixture()
+
+    stub_discord(
+      user_guilds: [
+        discord_guild(21, "Owner", owner: true),
+        discord_guild(22, "Admin", permissions: 1 <<< 3),
+        discord_guild(23, "Server", permissions: 1 <<< 5),
+        discord_guild(24, "Events", permissions: 1 <<< 33)
+      ],
+      bot_guild_ids: ["21", "22", "23", "24"]
+    )
+
+    :ok = MembershipSync.sync(user, "token")
+    m = memberships(user)
+
+    assert m[21].manage_guild?
+    assert m[22].manage_guild?
+    assert m[23].manage_guild?
+    refute m[24].manage_guild?
+  end
+
   test "a failed member lookup doesn't block the sync" do
     user = user_fixture()
     stub_discord(user_guilds: [discord_guild(21, "A")], bot_guild_ids: ["21"])
