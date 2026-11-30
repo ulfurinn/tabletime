@@ -35,6 +35,14 @@ defmodule TableTime.Scheduling.Venue do
       primary? true
       accept [:name, :address]
     end
+
+    destroy :merge do
+      description "Merges a duplicate into another venue: its sessions move there, then it's deleted."
+      require_atomic? false
+      transaction? true
+      argument :into_id, :uuid, allow_nil?: false
+      change TableTime.Scheduling.Changes.MergeVenue
+    end
   end
 
   # Attribute multitenancy: every row carries `guild_id`, Ash fills it in from

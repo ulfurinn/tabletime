@@ -21,6 +21,7 @@ defmodule TableTime.Scheduling do
     resource TableTime.Scheduling.Venue do
       define :create_venue, action: :create
       define :update_venue, action: :update
+      define :merge_venue, action: :merge, args: [:into_id]
       define :list_venues, action: :read
     end
 

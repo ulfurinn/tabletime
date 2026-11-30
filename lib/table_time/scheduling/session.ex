@@ -113,6 +113,12 @@ defmodule TableTime.Scheduling.Session do
       change set_attribute(:needs_discord_sync?, true)
     end
 
+    update :reassign_venue do
+      description "Moves the session to another venue when venues are merged."
+      accept [:venue_id]
+      change set_attribute(:needs_discord_sync?, true)
+    end
+
     update :request_sync do
       description "Marks the session for a Discord sync after its participants or interest change."
       change set_attribute(:needs_discord_sync?, true)
@@ -127,9 +133,8 @@ defmodule TableTime.Scheduling.Session do
 
   # Policies are checked on every action called with `authorize?: true` (the
   # default). Each `policy` applies when its condition matches, and all
-  # applicable policies must pass. `complete`, `request_sync` and
-  # `mark_synced` have no policy of their own, so only internal callers
-  # (`authorize?: false`) can run them.
+  # applicable policies must pass. The internal actions are forbidden
+  # outright, so only internal callers (`authorize?: false`) can run them.
   policies do
     policy always() do
       authorize_if TableTime.Scheduling.Checks.GuildMember
@@ -140,7 +145,7 @@ defmodule TableTime.Scheduling.Session do
       authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
     end
 
-    policy action([:complete, :request_sync, :mark_synced]) do
+    policy action([:complete, :reassign_venue, :request_sync, :mark_synced]) do
       forbid_if always()
     end
   end
