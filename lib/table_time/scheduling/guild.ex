@@ -83,6 +83,10 @@ defmodule TableTime.Scheduling.Guild do
     timestamps()
   end
 
+  relationships do
+    has_many :memberships, TableTime.Accounts.GuildMembership
+  end
+
   identities do
     identity :unique_discord_id, [:discord_id]
     identity :unique_ics_token, [:ics_token]
