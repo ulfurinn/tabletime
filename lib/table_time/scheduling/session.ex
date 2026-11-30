@@ -17,6 +17,7 @@ defmodule TableTime.Scheduling.Session do
     extensions: [AshStateMachine]
 
   alias TableTime.Scheduling.Changes
+  alias TableTime.Scheduling.Validations
 
   postgres do
     table "sessions"
@@ -69,11 +70,7 @@ defmodule TableTime.Scheduling.Session do
       change Changes.DefaultTimezone
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
       change Changes.SetTimesFromLocal
-
-      validate compare(:starts_at, greater_than: &DateTime.utc_now/0),
-        message: "must be in the future"
-
-      validate compare(:ends_at, greater_than: :starts_at), message: "must be after the start"
+      validate Validations.SessionTimes
     end
 
     update :update do
@@ -91,12 +88,7 @@ defmodule TableTime.Scheduling.Session do
       change manage_relationship(:venue_id, :venue, type: :append_and_remove)
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
       change Changes.SetTimesFromLocal
-
-      validate compare(:starts_at, greater_than: &DateTime.utc_now/0),
-        message: "must be in the future",
-        where: [changing(:starts_at)]
-
-      validate compare(:ends_at, greater_than: :starts_at), message: "must be after the start"
+      validate Validations.SessionTimes
       change Changes.FlagLateChange
       change set_attribute(:needs_discord_sync?, true)
     end

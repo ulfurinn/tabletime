@@ -39,6 +39,6 @@ defmodule TableTime.Scheduling.Changes.FlagLateChange do
         DateTime
       )
 
-    DateTime.diff(earliest_start, DateTime.utc_now(), :hour) < guild.late_change_window_hours
+    TableTime.Scheduling.within_late_window?(earliest_start, guild)
   end
 end

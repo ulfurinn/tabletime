@@ -100,6 +100,27 @@ defmodule TableTime.Scheduling.SessionTest do
                )
     end
 
+    test "reports time errors on the wall-clock arguments", ctx do
+      {:error, %Ash.Error.Invalid{errors: errors}} =
+        create(ctx.guild, ctx.host, attrs(ctx.venue, %{ends_at_local: local_in(7, 17)}))
+
+      assert [%{field: :ends_at_local, message: "must be after the start"}] = errors
+    end
+
+    test "keeps times to the minute", ctx do
+      {:ok, session} =
+        create(
+          ctx.guild,
+          ctx.host,
+          attrs(ctx.venue, %{
+            starts_at_local: ~N[2030-01-15 19:00:42],
+            ends_at_local: ~N[2030-01-15 23:00:00]
+          })
+        )
+
+      assert session.starts_at == ~U[2030-01-15 18:00:00Z]
+    end
+
     test "refuses a venue from another guild", ctx do
       foreign_venue = venue_fixture(guild_fixture())
 
@@ -127,6 +148,23 @@ defmodule TableTime.Scheduling.SessionTest do
 
       assert updated.starts_at == ~U[2030-01-15 19:00:00Z]
       assert updated.ends_at == ~U[2030-01-15 23:00:00Z]
+    end
+
+    test "resubmitting the stored wall-clock times isn't a change", ctx do
+      session = session_fixture(ctx.guild, ctx.host)
+      local = &(&1 |> DateTime.shift_zone!(session.timezone) |> DateTime.to_naive())
+
+      changeset =
+        Ash.Changeset.for_update(
+          session,
+          :update,
+          %{starts_at_local: local.(session.starts_at), ends_at_local: local.(session.ends_at)},
+          tenant: ctx.guild,
+          authorize?: false
+        )
+
+      refute Ash.Changeset.changing_attribute?(changeset, :starts_at)
+      refute Ash.Changeset.changing_attribute?(changeset, :ends_at)
     end
 
     test "changing only the start keeps the stored end", ctx do

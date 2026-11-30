@@ -11,6 +11,16 @@ defmodule TableTime.Scheduling do
     otp_app: :table_time
 
   @doc """
+  Whether a session starting at `starts_at` is inside the guild's
+  late-change window right now, so that moving or cancelling it would be a
+  late change.
+  """
+  @spec within_late_window?(DateTime.t(), map()) :: boolean()
+  def within_late_window?(starts_at, guild) do
+    DateTime.diff(starts_at, DateTime.utc_now(), :hour) < guild.late_change_window_hours
+  end
+
+  @doc """
   The PubSub topic a guild's changes are broadcast on: `:sessions` (sessions,
   participants and interest) or `:venues`.
   """
@@ -23,6 +33,7 @@ defmodule TableTime.Scheduling do
     resource TableTime.Scheduling.Guild do
       define :provision_guild, action: :provision, args: [:discord_id, :name]
       define :get_guild, action: :read, get_by: [:id]
+      define :list_guilds, action: :read, default_options: [query: [sort: [name: :asc]]]
       define :update_guild_settings, action: :update_settings
       define :rotate_guild_ics_token, action: :rotate_ics_token
     end

@@ -6,7 +6,7 @@ defmodule TableTime.Scheduling.Changes.SetTimesFromLocal do
   On update, a missing local time is taken from the stored one, so changing
   only the time zone keeps the wall-clock times and moves the instants.
 
-  A wall time that falls into a DST gap is moved past the gap; an ambiguous
+  Times are kept to the minute. A wall time that falls into a DST gap is moved past the gap; an ambiguous
   one (the repeated hour) takes the earlier instant.
   """
 
@@ -40,6 +40,9 @@ defmodule TableTime.Scheduling.Changes.SetTimesFromLocal do
 
   defp put_utc(changeset, field, naive, tz) do
     case to_utc(naive, tz) do
+      # Unchanged (a form resubmitting the stored time) isn't a change, so it
+      # doesn't count as moving the session.
+      {:ok, utc} when utc == :erlang.map_get(field, changeset.data) -> changeset
       {:ok, utc} -> Ash.Changeset.force_change_attribute(changeset, field, utc)
       :error -> changeset
     end
@@ -55,5 +58,8 @@ defmodule TableTime.Scheduling.Changes.SetTimesFromLocal do
     end
   end
 
-  defp shift_utc(dt), do: dt |> DateTime.shift_zone!("Etc/UTC") |> DateTime.truncate(:second)
+  # Sessions are booked to the minute, like `datetime-local` inputs.
+  defp shift_utc(dt) do
+    dt |> DateTime.shift_zone!("Etc/UTC") |> DateTime.truncate(:second) |> Map.put(:second, 0)
+  end
 end
