@@ -8,7 +8,8 @@ defmodule TableTime.Discord.SessionSync do
   synced, so an edit made meanwhile is left for the next run. Each ID is kept
   as soon as Discord returns it, so that a retry updates what's already there.
 
-  People are told about late changes in the thread on the message.
+  People are told about late changes in the thread on the message, or failing
+  that in the channel.
 
   A refusal from Discord (no access to the channel, too many events) is
   logged and not retried: it's tried again with the next change, or when the
@@ -116,6 +117,8 @@ defmodule TableTime.Discord.SessionSync do
 
   defp forget_event(session, guild), do: record(session, guild, %{discord_event_id: nil})
 
+  defp over?(session), do: DateTime.compare(session.ends_at, DateTime.utc_now()) != :gt
+
   defp begun?(session), do: DateTime.compare(session.starts_at, DateTime.utc_now()) != :gt
 
   ## The message
@@ -150,14 +153,21 @@ defmodule TableTime.Discord.SessionSync do
         {:ok, session}
 
       {:error, %Error{kind: :gone}} ->
-        session
-        |> record(guild, %{discord_message_id: nil, discord_channel_id: nil})
-        |> sync_message(guild)
+        session |> forget_message(guild) |> sync_message(guild)
+
+      # The bot lost the channel, and the server was set up with another.
+      {:error, %Error{kind: :permanent} = error}
+      when session.discord_channel_id != guild.booking_channel_id ->
+        with {:ok, session} <- refused(error, session, guild),
+             do: session |> forget_message(guild) |> sync_message(guild)
 
       {:error, error} ->
         refused(error, session, guild)
     end
   end
+
+  defp forget_message(session, guild),
+    do: record(session, guild, %{discord_message_id: nil, discord_channel_id: nil})
 
   # Discord drops a message whose nonce it has seen in the last few minutes,
   # so a retry after a lost response doesn't post it twice. The synced version
@@ -176,43 +186,58 @@ defmodule TableTime.Discord.SessionSync do
   defp announce(%{late_announcement_pending?: false} = session, guild),
     do: mark_announced(session, guild)
 
-  # Nowhere to tell them yet.
-  defp announce(%{discord_message_id: nil}, _guild), do: :ok
-
   defp announce(session, guild) do
-    session
-    |> Announcement.messages(announced_venue(session, guild), people(session, guild))
-    |> post_announcement(session, guild)
+    messages =
+      Announcement.messages(session, announced_venue(session, guild), people(session, guild))
+
+    if messages == [] or over?(session),
+      do: mark_announced(session, guild),
+      else: session |> places(guild) |> tell(messages, session, guild)
   end
 
-  defp post_announcement([], session, guild), do: mark_announced(session, guild)
+  # Where to tell people, in order of preference: the thread on the message,
+  # the channel it's in, and the booking channel if that's another one by now.
+  defp places(%{discord_message_id: nil}, guild), do: [{:channel, guild.booking_channel_id}]
 
-  defp post_announcement(messages, session, guild) do
-    with :ok <- start_thread(session),
-         :ok <- post_all(messages, session.discord_message_id, session) do
-      mark_announced(session, guild)
-    else
-      {:error, %Error{kind: :retry} = error} -> {:error, error}
-      {:error, error} -> announce_in_channel(error, messages, session, guild)
-    end
+  defp places(session, guild) do
+    [
+      :thread
+      | Enum.uniq([session.discord_channel_id, guild.booking_channel_id])
+        |> Enum.map(&{:channel, &1})
+    ]
   end
 
-  # The thread is refused, but people still have to hear about it.
-  defp announce_in_channel(error, messages, session, guild) do
-    refused(error, session, guild)
+  # Refused everywhere: it stays pending for the next change or setup.
+  defp tell([], _messages, _session, _guild), do: :ok
 
-    reference = %{message_id: to_string(session.discord_message_id), fail_if_not_exists: false}
-    replies = Enum.map(messages, &Map.put(&1, :message_reference, reference))
-
-    case post_all(replies, session.discord_channel_id, session) do
+  defp tell([place | others], messages, session, guild) do
+    case post(place, messages, session) do
       :ok ->
         mark_announced(session, guild)
 
       {:error, error} ->
-        # Refused here too: it stays pending for the next change.
-        with {:ok, _} <- refused(error, session, guild), do: :ok
+        with {:ok, _} <- refused(error, session, guild),
+             do: tell(others, messages, session, guild)
     end
   end
+
+  defp post(:thread, messages, session) do
+    with :ok <- start_thread(session),
+         do: post_all(messages, session.discord_message_id, session)
+  end
+
+  # As a reply to the session message, where that's in the same channel.
+  defp post(
+         {:channel, id},
+         messages,
+         %{discord_channel_id: id, discord_message_id: message_id} = session
+       )
+       when message_id != nil do
+    reference = %{message_id: to_string(message_id), fail_if_not_exists: false}
+    messages |> Enum.map(&Map.put(&1, :message_reference, reference)) |> post_all(id, session)
+  end
+
+  defp post({:channel, id}, messages, session), do: post_all(messages, id, session)
 
   # A message has one thread, with the message's ID.
   defp start_thread(session) do
