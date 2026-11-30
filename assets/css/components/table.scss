@@ -1,3 +1,5 @@
+@use "../base/flow";
+
 @layer components {
   .table {
     width: 100%;
@@ -34,10 +36,7 @@
     grid-template-columns: max-content 1fr;
     gap: 0.5rem var(--space);
 
-    // Spaced by gap; drop the flow margins base/flow.scss gives text blocks.
-    > * {
-      margin-block: 0;
-    }
+    @include flow.gapped;
 
     dt {
       font-weight: 600;

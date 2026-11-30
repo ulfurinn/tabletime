@@ -53,7 +53,7 @@ defmodule TableTimeWeb.SessionLive.Index do
 
       <ol id="sessions" class="session-list" phx-update="stream">
         <li class="empty" id="sessions-empty">Nothing booked yet.</li>
-        <li :for={{dom_id, session} <- @streams.sessions} id={dom_id} class="session-card">
+        <li :for={{dom_id, session} <- @streams.sessions} id={dom_id} class="session-card flow">
           <Components.summary session={session} guild={@current_guild} user={@current_user} />
           <Components.participation session={session} />
         </li>

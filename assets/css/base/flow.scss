@@ -1,43 +1,76 @@
-// Vertical rhythm for flow content. The reset zeroes every margin, so this
-// puts space back between consecutive blocks of text, and only there:
-// components and layouts (higher layers) space their own children.
+// Vertical rhythm: the gap between an element and the one above it. The reset
+// zeroes every margin, and this layer, above the components, is the only thing
+// that puts block-start margins back. A `margin: 0` in a component therefore
+// can't close a gap, and neither can a margin left over from other styles.
+//
+// To get a different gap, an element says so:
+//
+//   .meta { --flow-space: 0.5lh; }
+//
+// and a container that spaces its children with `gap` opts them out:
+//
+//   .field { @include flow.gapped; }
+//
+// --flow-space doesn't inherit, so it never leaks into what's inside.
 //
 // Gaps are in lh because typography.scss trims the half-leading off text
 // blocks: a margin is then the whole visible gap from one block's baseline to
-// the next one's cap height, and has to be larger than the space between two
-// lines (line-height minus cap height) for a paragraph break to read as one.
-//
-// Everything sits in :where() so any component overrides it, and the sizes go
-// through custom properties so a region can loosen or tighten its rhythm.
+// the next one's cap height. It has to be larger than the space between two
+// lines (line-height minus cap height) for a paragraph break to read as one,
+// and large enough to hold the descenders: below about 0.5lh they touch.
 
-// Block elements that take part in the rhythm.
+@property --flow-space {
+  syntax: "*";
+  inherits: false;
+}
+
+// Text blocks take part in the rhythm wherever they are.
 $elements: "p, ul, ol, dl, blockquote, figure, pre, table, hr, address, details, fieldset, form, h1, h2, h3, h4, h5, h6";
 $headings: "h1, h2, h3, h4, h5, h6";
 
-@layer base {
-  // Both ways round: whatever follows a text block needs the gap too, such as
-  // a button after a paragraph. The paragraph is trimmed to its baseline, so
-  // without it the descenders would run into the button.
-  :where(* + :is(#{$elements}), :is(#{$elements}) + *) {
-    margin-block-start: var(--flow-space, 1lh);
+// In these, so does every other block. Put .flow on anything else that stacks
+// its children.
+$containers: "main, article, section, aside, form, fieldset, details, dialog, .flow";
+
+// Two of these in a row share a line, so there's no gap between them.
+$inline: "a, abbr, b, button, code, em, i, img, input, kbd, label, select, small, span, strong, svg, textarea, time";
+
+// Not rendered, so nothing follows them.
+$invisible: "[hidden], [type='hidden'], script, style, template";
+
+// For a container that spaces its children itself, with gap.
+@mixin gapped {
+  > * {
+    --flow-space: 0;
+  }
+}
+
+// Everything is in :where(), so the order here decides. The --flow-rhythm
+// properties do inherit, for a region to loosen or tighten its rhythm.
+@layer flow {
+  // Both ways round: whatever follows a block needs the gap too, such as a
+  // button after a paragraph.
+  :where(
+      :not(#{$invisible}) + :is(#{$elements}),
+      :is(#{$elements}):not(#{$invisible}) + *,
+      :is(#{$containers}) > :not(#{$invisible}) + :not(#{$inline}),
+      :is(#{$containers}) > :not(#{$invisible}, #{$inline}) + *
+    ) {
+    margin-block-start: var(--flow-space, var(--flow-rhythm, 1lh));
   }
 
   // Headings belong to what follows them: more space above, less below.
-  :where(* + :is(#{$headings})) {
-    margin-block-start: var(--flow-space-heading, calc(1em + 1lh));
+  :where(:not(#{$invisible}) + :is(#{$headings})) {
+    margin-block-start: var(--flow-space, var(--flow-rhythm-heading, calc(1em + 1lh)));
   }
 
   :where(:is(#{$headings}) + *) {
-    margin-block-start: var(--flow-space-after-heading, 0.75lh);
+    margin-block-start: var(--flow-space, var(--flow-rhythm-after-heading, 0.75lh));
   }
 
-  // Captions and attributions hang off what they describe.
-  :where(* + figcaption, blockquote > * + footer) {
-    margin-block-start: var(--flow-space-tight, 0.5lh);
-  }
-
-  // Each new term in a description list opens a small gap.
-  :where(dd + dt) {
-    margin-block-start: var(--flow-space-tight, 0.5lh);
+  // Captions and attributions hang off what they describe, and each new term
+  // in a description list opens a small gap.
+  :where(* + figcaption, blockquote > * + footer, dd + dt) {
+    margin-block-start: var(--flow-space, var(--flow-rhythm-tight, 0.5lh));
   }
 }

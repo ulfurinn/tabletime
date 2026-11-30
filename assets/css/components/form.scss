@@ -1,13 +1,13 @@
+@use "../base/flow";
+
 @layer components {
   .field {
+    --flow-space: calc(var(--space) * 0.75);
+
     display: grid;
     gap: 0.25rem;
-    margin-bottom: calc(var(--space) / 2);
 
-    // Spaced by gap; drop the flow margins base/flow.scss gives text blocks.
-    > * {
-      margin-block: 0;
-    }
+    @include flow.gapped;
 
     label {
       font-weight: 500;

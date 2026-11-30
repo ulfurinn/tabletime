@@ -1,3 +1,5 @@
+@use "../base/flow";
+
 @layer components {
   .flash-group {
     position: fixed;
@@ -35,10 +37,7 @@
       display: grid;
       gap: 0.5em;
 
-      // Spaced by gap; drop the flow margins base/flow.scss gives text blocks.
-      > * {
-        margin-block: 0;
-      }
+      @include flow.gapped;
     }
 
     .close {

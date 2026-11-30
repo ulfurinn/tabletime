@@ -4,7 +4,6 @@
   .venue-list {
     display: grid;
     gap: var(--space);
-    margin: 0;
     padding: 0;
     list-style: none;
 
@@ -28,12 +27,11 @@
 
   .session-summary {
     h2 {
-      margin: 0;
       font-size: var(--step-1);
     }
 
     .meta {
-      margin: 0.25rem 0 0;
+      --flow-space: 0.5lh;
       color: var(--color-muted);
     }
   }
@@ -44,7 +42,6 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space);
-    margin-top: calc(var(--space) / 2);
 
     .counts {
       font-variant-numeric: tabular-nums;
@@ -90,7 +87,6 @@
   }
 
   .advanced summary {
-    margin-bottom: calc(var(--space) / 2);
     color: var(--color-muted);
     cursor: pointer;
   }

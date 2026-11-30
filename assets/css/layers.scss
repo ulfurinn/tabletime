@@ -1,3 +1,7 @@
 // Cascade layers, lowest priority first. Later layers win regardless of
 // selector specificity, so components never fight resets.
-@layer reset, base, layout, components, utilities;
+//
+// flow comes after components on purpose: it alone sets the vertical gap
+// between siblings, so a component can't remove one by accident. See
+// base/flow.scss for how to ask for a different gap.
+@layer reset, base, layout, components, flow, utilities;

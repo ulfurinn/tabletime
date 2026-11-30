@@ -16,10 +16,11 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space);
+
+    @include flow.gapped;
   }
 
   .guild-nav {
-    margin: 0;
     padding: 0;
     list-style: none;
   }
@@ -41,7 +42,7 @@
       position: absolute;
       z-index: 40;
       min-width: 12rem;
-      margin: 0.25rem 0 0;
+      --flow-space: 0.25rem;
       padding: 0.25rem 0;
       border: 1px solid var(--color-border);
       border-radius: var(--radius);
@@ -66,12 +67,6 @@
     max-width: 48rem;
     margin-inline: auto;
     padding: calc(var(--space) * 2) var(--space);
-
-    // Stack the page's top-level blocks. Text blocks already get their gaps
-    // from base/flow.scss; this layer would override them, so skip those.
-    > * + :not(#{flow.$elements}) {
-      margin-block-start: var(--space);
-    }
   }
 
   .page-header {
@@ -84,10 +79,7 @@
       display: grid;
       gap: 0.75rem;
 
-      // Spaced by gap; drop the flow margins base/flow.scss gives text blocks.
-      > * {
-        margin-block: 0;
-      }
+      @include flow.gapped;
     }
 
     .subtitle {

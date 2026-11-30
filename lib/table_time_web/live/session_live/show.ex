@@ -80,7 +80,7 @@ defmodule TableTimeWeb.SessionLive.Show do
           </.button>
         </div>
 
-        <div :if={@confirm_cancel?} id="confirm-cancel" class="confirm" role="alertdialog">
+        <div :if={@confirm_cancel?} id="confirm-cancel" class="confirm flow" role="alertdialog">
           <p>Cancel “{@session.title}”? Everyone going will be told.</p>
           <p :if={@late?} class="warning" id="late-warning">
             {LateWarning.text()}
