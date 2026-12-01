@@ -140,6 +140,31 @@ defmodule TableTime.FeedsTest do
       assert own_feed(ctx.host, %{guild: ctx.guild.id}) == []
     end
 
+    test "survives losing a server while it's read", ctx do
+      other = guild_fixture(%{name: "Club"})
+      membership_fixture(ctx.host, other)
+      session_fixture(ctx.guild, ctx.host)
+      kept = session_fixture(other, ctx.host)
+
+      # Right after their servers were listed.
+      test = self()
+
+      :telemetry.attach(
+        {__MODULE__, test},
+        [:table_time, :repo, :query],
+        fn _, _, %{source: source}, _ ->
+          if self() == test and source == "guilds" and Process.put(:left, true) == nil do
+            :telemetry.detach({__MODULE__, test})
+            leave_server(ctx.host, ctx.guild)
+          end
+        end,
+        nil
+      )
+
+      assert event_uids(own_feed(ctx.host)) == uids([kept])
+      assert Process.get(:left)
+    end
+
     test "loses a server the bot left", ctx do
       session_fixture(ctx.guild, ctx.host)
       Scheduling.deactivate_guild!(ctx.guild, authorize?: false)
