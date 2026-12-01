@@ -221,7 +221,7 @@ defmodule TableTime.Scheduling.Session do
     end
 
     update :request_sync do
-      description "Marks the session for a Discord sync after its participants or interest change."
+      description "Marks the session for a Discord sync after something it shows changes elsewhere."
       change Changes.BumpSyncVersion
     end
 

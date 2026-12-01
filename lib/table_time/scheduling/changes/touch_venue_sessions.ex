@@ -1,8 +1,8 @@
 defmodule TableTime.Scheduling.Changes.TouchVenueSessions do
   @moduledoc """
-  After a venue's name or address changes, counts it as a change of its
-  sessions, which calendars show them on. Sessions that have left the feeds
-  don't matter any more.
+  After a venue's name or address changes, counts it as a change of the
+  sessions that show it: in calendars, all that are still in the feeds, and on
+  Discord, the upcoming ones.
   """
 
   use Ash.Resource.Change
@@ -20,15 +20,22 @@ defmodule TableTime.Scheduling.Changes.TouchVenueSessions do
 
   defp touch_sessions(changeset, venue) do
     venue_id = venue.id
+    sessions = Ash.Query.filter(Session, venue_id == ^venue_id)
 
-    Session
-    |> Ash.Query.filter(venue_id == ^venue_id and in_feeds?)
-    |> Ash.bulk_update!(:touch_calendar, %{},
+    sessions |> Ash.Query.filter(in_feeds?) |> update(:touch_calendar, changeset)
+
+    sessions
+    |> Ash.Query.filter(status == :scheduled and ends_at > now())
+    |> update(:request_sync, changeset)
+
+    {:ok, venue}
+  end
+
+  defp update(sessions, action, changeset) do
+    Ash.bulk_update!(sessions, action, %{},
       tenant: changeset.tenant,
       authorize?: false,
       strategy: [:atomic, :stream]
     )
-
-    {:ok, venue}
   end
 end

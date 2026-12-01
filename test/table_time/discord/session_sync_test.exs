@@ -438,4 +438,58 @@ defmodule TableTime.Discord.SessionSyncTest do
     Repo.all(from j in Oban.Job, where: j.queue == "discord")
     |> Enum.filter(&(&1.args["primary_key"]["id"] == session.id))
   end
+
+  describe "editing a venue" do
+    defp edit_venue(ctx, session, attrs) do
+      [venue] =
+        for v <- Scheduling.list_venues!(tenant: ctx.guild, authorize?: false),
+            v.id == session.venue_id,
+            do: v
+
+      Scheduling.update_venue!(venue, attrs, tenant: ctx.guild, authorize?: false)
+    end
+
+    test "updates its upcoming sessions", ctx do
+      session = synced(ctx, session_fixture(ctx.guild, ctx.host))
+      elsewhere = synced(ctx, session_fixture(ctx.guild, ctx.host))
+
+      edit_venue(ctx, session, %{name: "Bar", address: "Main St 1"})
+
+      assert reload(ctx, session).needs_discord_sync?
+      refute reload(ctx, elsewhere).needs_discord_sync?
+
+      discord_works()
+      assert :ok = run(ctx, session)
+
+      assert_received {:discord, :patch, ["guilds", _, "scheduled-events", _],
+                       %{"entity_metadata" => %{"location" => "Bar, Main St 1"}}}
+    end
+
+    test "runs the sync right away", ctx do
+      session = synced(ctx, session_fixture(ctx.guild, ctx.host))
+      Repo.delete_all(Oban.Job)
+
+      edit_venue(ctx, session, %{name: "Bar"})
+
+      assert [%{worker: "TableTime.Scheduling.Session.SyncDiscord.Worker"}] = Repo.all(Oban.Job)
+    end
+
+    test "leaves alone those that are over or cancelled", ctx do
+      over = synced(ctx, session_fixture(ctx.guild, ctx.host))
+      TableTime.TimeTravel.ended(over, 1)
+      cancel(ctx, cancelled = session_fixture(ctx.guild, ctx.host, %{venue_id: over.venue_id}))
+      cancelled = synced(ctx, cancelled)
+
+      edit_venue(ctx, over, %{name: "Bar"})
+
+      refute reload(ctx, over).needs_discord_sync?
+      refute reload(ctx, cancelled).needs_discord_sync?
+    end
+
+    test "that changes nothing syncs nothing", ctx do
+      session = synced(ctx, session_fixture(ctx.guild, ctx.host))
+      edit_venue(ctx, session, %{name: "Game café"})
+      refute reload(ctx, session).needs_discord_sync?
+    end
+  end
 end
