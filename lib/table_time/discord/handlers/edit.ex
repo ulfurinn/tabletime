@@ -7,9 +7,6 @@ defmodule TableTime.Discord.Handlers.Edit do
   alias TableTime.Discord.Response
   alias TableTime.Discord.TimeInput
 
-  # What a form's text input can hold.
-  @max_notes 4000
-
   def handle(%{kind: :autocomplete} = interaction, context),
     do: Suggestions.handle(interaction, context)
 
@@ -27,19 +24,17 @@ defmodule TableTime.Discord.Handlers.Edit do
   defp fields(session) do
     starts = local(session.starts_at, session.timezone)
 
-    fields = %{
+    # What doesn't fit is left out, and so left alone.
+    Form.fitting(%{
       "title" => session.title,
       "start" => TimeInput.format_start(starts),
       "end" =>
         session.ends_at
         |> local(session.timezone)
         |> TimeInput.format_end(starts, session.timezone),
-      "capacity" => if(session.capacity, do: to_string(session.capacity), else: "")
-    }
-
-    # Notes that don't fit are left out, and so left alone.
-    notes = session.description || ""
-    if String.length(notes) <= @max_notes, do: Map.put(fields, "notes", notes), else: fields
+      "capacity" => if(session.capacity, do: to_string(session.capacity), else: ""),
+      "notes" => session.description || ""
+    })
   end
 
   defp local(utc, tz), do: utc |> DateTime.shift_zone!(tz) |> DateTime.to_naive()

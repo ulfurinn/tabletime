@@ -33,6 +33,17 @@ defmodule TableTime.Scheduling.SessionTest do
       assert session.timezone == "Europe/Stockholm"
     end
 
+    test "limits the capacity", ctx do
+      assert {:ok, _} = create(ctx.guild, ctx.host, attrs(ctx.venue, %{capacity: 10_000}))
+
+      for capacity <- [0, 10_001] do
+        assert {:error, %Ash.Error.Invalid{} = error} =
+                 create(ctx.guild, ctx.host, attrs(ctx.venue, %{capacity: capacity}))
+
+        assert Exception.message(error) =~ "capacity"
+      end
+    end
+
     test "stores wall-clock times as UTC in the session's zone", ctx do
       {:ok, session} =
         create(

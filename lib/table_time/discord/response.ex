@@ -6,6 +6,7 @@ defmodule TableTime.Discord.Response do
   @choices 8
   @modal 9
   @ephemeral 64
+  @input_max 100
   @message_max 2000
 
   @doc "How much a message holds."
@@ -26,6 +27,9 @@ defmodule TableTime.Discord.Response do
 
     %{type: @choices, data: %{choices: choices}}
   end
+
+  @doc "How much a form's input holds unless it says otherwise."
+  def default_max, do: @input_max
 
   @doc """
   A form. Inputs are maps with `:id`, `:label` and optionally `:value`,
@@ -68,7 +72,7 @@ defmodule TableTime.Discord.Response do
         label: input.label,
         style: if(input[:long?], do: 2, else: 1),
         required: Map.get(input, :required?, true),
-        max_length: input[:max] || 100
+        max_length: input[:max] || @input_max
       }
       |> put_present(:value, input[:value])
       |> put_present(:placeholder, input[:placeholder])

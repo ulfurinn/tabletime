@@ -178,6 +178,16 @@ defmodule TableTime.Discord.HandlersTest do
     end
   end
 
+  test "a capacity out of range is refused in so many words", ctx do
+    for {capacity, text} <- [{"0", "Capacity must be"}, {"99999", "10000"}] do
+      response = submit(ctx, book_form(ctx, "Somewhere"), fields(%{"capacity" => capacity}))
+      assert text(response) =~ text
+      assert Map.has_key?(buttons(response), "Try again")
+    end
+
+    assert sessions(ctx) == []
+  end
+
   describe "/tabletime edit" do
     setup ctx do
       %{session: session_fixture(ctx.guild, ctx.host, %{venue_id: ctx.venue.id, capacity: 5})}
@@ -230,6 +240,31 @@ defmodule TableTime.Discord.HandlersTest do
       submit(ctx, form, %{"title" => "Renamed"})
 
       assert %{title: "Renamed", description: ^notes} = reload(ctx)
+    end
+
+    # Discord counts UTF-16 code units, and refuses a form that's over.
+    test "what doesn't fit in the form is left alone", ctx do
+      title = String.duplicate("🎲", 60)
+      notes = String.duplicate("🎲", 2500)
+      TableTime.TimeTravel.set(ctx.session, title: title, description: notes, capacity: 1_000_000)
+
+      form = edit_form(ctx)
+      assert form["type"] == 9
+      assert Map.keys(inputs(form)) == ~w(end start)
+      submit(ctx, form, %{"end" => "22:00"})
+
+      assert %{title: ^title, description: ^notes, capacity: 1_000_000} = reload(ctx)
+      refute reload(ctx).ends_at == ctx.session.ends_at
+    end
+
+    test "what just fits is in the form", ctx do
+      Ash.Seed.update!(ctx.session, %{
+        title: String.duplicate("🎲", 50),
+        description: String.duplicate("🎲", 2000),
+        capacity: 10_000
+      })
+
+      assert Map.keys(inputs(edit_form(ctx))) == ~w(capacity end notes start title)
     end
 
     test "only the host and moderators may", ctx do

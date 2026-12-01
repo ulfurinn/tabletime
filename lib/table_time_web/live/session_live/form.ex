@@ -103,7 +103,13 @@ defmodule TableTimeWeb.SessionLive.Form do
         />
         <.input field={@form[:starts_at_local]} type="datetime-local" label="Starts" />
         <.input field={@form[:ends_at_local]} type="datetime-local" label="Ends" />
-        <.input field={@form[:capacity]} type="number" min="1" label="Capacity (empty for no limit)" />
+        <.input
+          field={@form[:capacity]}
+          type="number"
+          min="1"
+          max="10000"
+          label="Capacity (empty for no limit)"
+        />
         <.input
           field={@form[:planned_games_text]}
           type="textarea"

@@ -108,7 +108,7 @@ defmodule TableTime.Discord.Booking do
 
       text ->
         case Integer.parse(text) do
-          {number, ""} when number in 1..10_000 -> {:ok, %{capacity: number}}
+          {number, ""} -> {:ok, %{capacity: number}}
           _ -> {:invalid, "Capacity must be a whole number, or empty for no limit."}
         end
     end

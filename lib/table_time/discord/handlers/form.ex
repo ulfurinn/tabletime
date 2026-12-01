@@ -8,6 +8,7 @@ defmodule TableTime.Discord.Handlers.Form do
 
   alias TableTime.Discord.Booking
   alias TableTime.Discord.Drafts
+  alias TableTime.Discord.Payloads
   alias TableTime.Discord.Response
   alias TableTime.Scheduling.LateWarning
 
@@ -24,6 +25,15 @@ defmodule TableTime.Discord.Handlers.Form do
   @doc "Keeps the draft and shows its form."
   def open(draft, %{guild: guild, actor: actor}),
     do: show(Drafts.put(actor.id, guild.id, draft), draft)
+
+  @doc "The fields that the form's inputs have room for: Discord refuses to open it otherwise."
+  def fitting(fields) do
+    limits = Map.new(@inputs, &{&1.id, Map.get(&1, :max, Response.default_max())})
+
+    Map.filter(fields, fn {id, value} ->
+      not is_map_key(limits, id) or Payloads.fits?(value || "", limits[id])
+    end)
+  end
 
   def handle(%{custom_id: custom_id} = interaction, %{guild: guild, actor: actor} = context) do
     [action, key] = String.split(custom_id, ":", parts: 2)

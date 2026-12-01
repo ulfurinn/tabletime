@@ -353,7 +353,8 @@ defmodule TableTime.Scheduling.Session do
     attribute :capacity, :integer do
       description "How many can join; no limit when empty."
       public? true
-      constraints min: 1
+      # What the Discord form has room for.
+      constraints min: 1, max: 10_000
     end
 
     attribute :planned_games, {:array, :string} do
