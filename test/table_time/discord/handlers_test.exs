@@ -398,6 +398,39 @@ defmodule TableTime.Discord.HandlersTest do
       refute list =~ "Theirs"
     end
 
+    test "fits as many as it can whole, and links to the rest", ctx do
+      for _ <- 1..10 do
+        session_fixture(ctx.guild, ctx.host, %{
+          title: String.duplicate("🎲", 100),
+          venue_id: ctx.venue.id
+        })
+      end
+
+      list = list(ctx)
+      lines = String.split(list, "\n")
+      {rest, shown} = List.pop_at(lines, -1)
+
+      assert list |> :unicode.characters_to_binary(:utf8, :utf16) |> byte_size() <= 2 * 2000
+      assert shown != []
+      for line <- shown, do: assert(line =~ ~r/^\[.+\]\(<http.+>\) · <t:\d+:F> · .+ going$/u)
+      assert rest =~ "#{10 - length(shown)} more"
+      assert rest =~ TableTimeWeb.Endpoint.url() <> "/g/#{ctx.guild.id}"
+    end
+
+    test "links to the rest when there are more than it lists", ctx do
+      for _ <- 1..12,
+          do: session_fixture(ctx.guild, ctx.host, %{title: "A", venue_id: ctx.venue.id})
+
+      lines = ctx |> list() |> String.split("\n")
+      {rest, shown} = List.pop_at(lines, -1)
+      assert rest =~ "#{12 - length(shown)} more"
+    end
+
+    test "brackets in a title don't break its link", ctx do
+      session_fixture(ctx.guild, ctx.host, %{title: "[Azul] night]", venue_id: ctx.venue.id})
+      assert list(ctx) =~ "[(Azul) night)](<http"
+    end
+
     test "says when there are none", ctx do
       assert list(ctx) =~ "No upcoming sessions"
     end

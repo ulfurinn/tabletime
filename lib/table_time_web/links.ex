@@ -10,9 +10,13 @@ defmodule TableTimeWeb.Links do
 
   @type feed :: %{https: String.t(), webcal: String.t()}
 
+  @doc "A server's page."
+  @spec guild(map()) :: String.t()
+  def guild(guild), do: Endpoint.url() <> "/g/#{guild.id}"
+
   @doc "A session's page."
   @spec session(map(), map()) :: String.t()
-  def session(session, guild), do: Endpoint.url() <> "/g/#{guild.id}/sessions/#{session.id}"
+  def session(session, guild), do: guild(guild) <> "/sessions/#{session.id}"
 
   @doc "The calendar feed of a server."
   @spec guild_feed(map()) :: feed()

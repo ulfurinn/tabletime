@@ -6,6 +6,10 @@ defmodule TableTime.Discord.Response do
   @choices 8
   @modal 9
   @ephemeral 64
+  @message_max 2000
+
+  @doc "How much a message holds."
+  def message_max, do: @message_max
 
   @doc "A message only the person who acted sees. Options: `:buttons`, as `{label, custom_id}`."
   def message(content, opts \\ []), do: %{type: @message, data: data(content, opts)}
@@ -39,7 +43,7 @@ defmodule TableTime.Discord.Response do
 
   defp data(content, opts) do
     %{
-      content: TableTime.Discord.Payloads.truncate(content, 2000),
+      content: TableTime.Discord.Payloads.truncate(content, @message_max),
       flags: @ephemeral,
       allowed_mentions: %{parse: []},
       components: button_rows(opts[:buttons] || [])

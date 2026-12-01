@@ -44,8 +44,12 @@ defmodule TableTime.Discord.Payloads do
   @doc "Cuts `text` to `limit` UTF-16 code units, which is how Discord counts."
   @spec truncate(String.t(), pos_integer()) :: String.t()
   def truncate(text, limit) do
-    if size(text) <= limit, do: text, else: take(text, limit - 1) <> "…"
+    if fits?(text, limit), do: text, else: take(text, limit - 1) <> "…"
   end
+
+  @doc "Whether `text` is within `limit`, as Discord counts."
+  @spec fits?(String.t(), non_neg_integer()) :: boolean()
+  def fits?(text, limit), do: size(text) <= limit
 
   defp take(text, limit) do
     text
