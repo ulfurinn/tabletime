@@ -107,7 +107,7 @@ defmodule TableTimeWeb.SettingsLiveTest do
       user = user_fixture()
       {:ok, view, _html} = live(log_in_user(conn, user), ~p"/me")
 
-      view |> element("#rotate-feed") |> render_click()
+      view |> element("#rotate-feed[data-confirm]") |> render_click()
 
       new_token = Accounts.get_user!(user.id, actor: user).ics_token
       assert new_token != user.ics_token

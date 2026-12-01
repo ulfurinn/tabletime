@@ -53,7 +53,13 @@ defmodule TableTimeWeb.UserLive.Settings do
         <p>
           Add <code>?interested=1</code> to the link to see the sessions you're interested in, too.
         </p>
-        <.button phx-click="rotate" id="rotate-feed">Replace the link</.button>
+        <.button
+          phx-click="rotate"
+          id="rotate-feed"
+          data-confirm="Replace the link? Your calendars have to subscribe again."
+        >
+          Replace the link
+        </.button>
       </section>
     </Layouts.app>
     """
