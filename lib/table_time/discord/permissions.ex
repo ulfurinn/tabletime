@@ -13,6 +13,14 @@ defmodule TableTime.Discord.Permissions do
   @manage_guild 1 <<< 5
   @manage_events 1 <<< 33
 
+  # What the bot needs; the README lists them too.
+  @view_channels 1 <<< 10
+  @send_messages 1 <<< 11
+  @embed_links 1 <<< 14
+  @create_public_threads 1 <<< 35
+  @send_messages_in_threads 1 <<< 38
+  @create_events 1 <<< 44
+
   @type role :: %{:id => integer(), :permissions => integer(), optional(atom()) => term()}
   @type guild :: %{:id => integer(), :owner_id => integer(), optional(atom()) => term()}
 
@@ -48,6 +56,13 @@ defmodule TableTime.Discord.Permissions do
   @doc "Manage Server, as a command's `default_member_permissions`."
   @spec manage_guild_flag() :: String.t()
   def manage_guild_flag, do: Integer.to_string(@manage_guild)
+
+  @doc "The permissions the bot needs."
+  @spec bot() :: non_neg_integer()
+  def bot do
+    @view_channels ||| @send_messages ||| @embed_links ||| @create_public_threads |||
+      @send_messages_in_threads ||| @create_events
+  end
 
   defp any?(permissions, flags), do: (permissions &&& flags) != 0
 end

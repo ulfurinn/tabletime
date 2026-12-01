@@ -6,6 +6,8 @@ defmodule TableTimeWeb.HomeLive do
 
   use TableTimeWeb, :live_view
 
+  alias TableTime.Discord.Install
+
   on_mount {TableTimeWeb.LiveUserAuth, :live_user_optional}
 
   @impl true
@@ -14,8 +16,12 @@ defmodule TableTimeWeb.HomeLive do
     guilds = if user, do: TableTime.Scheduling.list_guilds!(actor: user), else: []
 
     case guilds do
-      [guild] -> {:ok, push_navigate(socket, to: ~p"/g/#{guild.id}")}
-      _ -> {:ok, assign(socket, guilds: guilds, page_title: "Table Time")}
+      [guild] ->
+        {:ok, push_navigate(socket, to: ~p"/g/#{guild.id}")}
+
+      _ ->
+        {:ok,
+         assign(socket, guilds: guilds, install_url: Install.url(), page_title: "Table Time")}
     end
   end
 
@@ -38,6 +44,12 @@ defmodule TableTimeWeb.HomeLive do
             Table Time isn't in any of your Discord servers yet. Once someone adds the bot to a
             server you're in, sign in again to see it here.
           </p>
+          <div :if={@install_url}>
+            <.button href={@install_url} variant="primary" id="install-bot">
+              Add it to a server
+            </.button>
+            <p>You need Manage Server there. Then run <code>/tabletime-setup</code>.</p>
+          </div>
         <% true -> %>
           <p>Choose a server:</p>
           <ul id="guilds">

@@ -22,6 +22,12 @@ defmodule TableTimeWeb.HomeLiveTest do
     {:ok, view, _html} = live(conn, ~p"/")
 
     assert has_element?(view, "#no-guilds")
+
+    assert has_element?(
+             view,
+             ~s(a#install-bot[href^="https://discord.com/oauth2/authorize?"][href*="client_id=test-client-id"])
+           )
+
     assert has_element?(view, "#sign-out")
   end
 

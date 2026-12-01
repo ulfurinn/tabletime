@@ -67,6 +67,9 @@ config :table_time, TableTimeWeb.Endpoint,
 # Enable dev routes for dashboard and mailbox
 config :table_time, dev_routes: true, token_signing_secret: "KR8xrF1y9iEiC1LJ+psFb/8UDBWS77Mo"
 
+# The dev application may have no default install settings.
+config :table_time, install_settings: :explicit
+
 # Do not include metadata nor timestamps in development logs
 config :logger, :default_formatter, format: "[$level] $message\n"
 
