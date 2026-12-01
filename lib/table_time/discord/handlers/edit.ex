@@ -30,7 +30,10 @@ defmodule TableTime.Discord.Handlers.Edit do
     fields = %{
       "title" => session.title,
       "start" => TimeInput.format_start(starts),
-      "end" => session.ends_at |> local(session.timezone) |> TimeInput.format_end(starts),
+      "end" =>
+        session.ends_at
+        |> local(session.timezone)
+        |> TimeInput.format_end(starts, session.timezone),
       "capacity" => if(session.capacity, do: to_string(session.capacity), else: "")
     }
 

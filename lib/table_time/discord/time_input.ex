@@ -30,15 +30,15 @@ defmodule TableTime.Discord.TimeInput do
     end
   end
 
-  @doc "Reads an end, relative to the start."
-  @spec parse_end(String.t(), NaiveDateTime.t()) ::
+  @doc "Reads an end, relative to the start, in the time zone `tz`."
+  @spec parse_end(String.t(), NaiveDateTime.t(), String.t()) ::
           {:ok, NaiveDateTime.t()} | {:error, String.t()}
-  def parse_end(text, start) do
+  def parse_end(text, start, tz) do
     text = normalize(text)
 
-    with :error <- duration(text, start),
-         :error <- end_time(text, start),
-         :error <- full(text) do
+    with :error <- duration(text, start, tz),
+         :error <- end_time(text, start, tz),
+         :error <- full(text, tz) do
       {:error, @end_error}
     end
   end
@@ -48,10 +48,10 @@ defmodule TableTime.Discord.TimeInput do
   def format_start(start), do: Calendar.strftime(start, "%Y-%m-%d %H:%M")
 
   @doc "An end, in a form that reads back with the same start."
-  @spec format_end(NaiveDateTime.t(), NaiveDateTime.t()) :: String.t()
-  def format_end(ends, start) do
+  @spec format_end(NaiveDateTime.t(), NaiveDateTime.t(), String.t()) :: String.t()
+  def format_end(ends, start, tz) do
     short = Calendar.strftime(ends, "%H:%M")
-    if parse_end(short, start) == {:ok, ends}, do: short, else: format_start(ends)
+    if parse_end(short, start, tz) == {:ok, ends}, do: short, else: format_start(ends)
   end
 
   defp normalize(text),
@@ -174,38 +174,60 @@ defmodule TableTime.Discord.TimeInput do
 
   ## Ends
 
-  defp duration(text, start) do
+  defp duration(text, start, tz) do
     case Regex.run(~r/^\+ ?(?:(\d{1,2}) ?h)? ?(?:(\d{1,3}) ?m)?$/, text) do
-      [_, hours] -> add(start, hours, "0")
-      [_, "", minutes] -> add(start, "0", minutes)
-      [_, hours, minutes] -> add(start, hours, minutes)
+      [_, hours] -> add(start, hours, "0", tz)
+      [_, "", minutes] -> add(start, "0", minutes, tz)
+      [_, hours, minutes] -> add(start, hours, minutes, tz)
       _ -> :error
     end
   end
 
-  defp add(start, hours, minutes) do
+  defp add(start, hours, minutes, tz) do
     case String.to_integer(hours) * 60 + String.to_integer(minutes) do
       0 -> :error
-      minutes -> {:ok, NaiveDateTime.add(start, minutes, :minute)}
+      minutes -> start |> first(tz) |> DateTime.add(minutes, :minute) |> to_wall_clock(tz)
     end
   end
 
-  defp end_time(text, start) do
+  # As `Changes.SetTimesFromLocal` reads a wall-clock time: one that happens
+  # twice is the first.
+  defp first(naive, tz) do
+    case DateTime.from_naive(naive, tz) do
+      {:ok, time} -> time
+      {:ambiguous, first, _second} -> first
+      {:gap, _before, just_after} -> just_after
+    end
+  end
+
+  defp to_wall_clock(time, tz) do
+    naive = DateTime.to_naive(time)
+
+    if DateTime.compare(first(naive, tz), time) == :eq do
+      {:ok, naive}
+    else
+      {:error,
+       "#{Calendar.strftime(naive, "%H:%M")} happens twice that day: clocks go back then. " <>
+         "Pick an end before or after that hour."}
+    end
+  end
+
+  defp end_time(text, start, tz) do
     with {:ok, time} <- time(text) do
       ends = NaiveDateTime.new!(NaiveDateTime.to_date(start), time)
 
       if NaiveDateTime.compare(ends, start) == :gt,
-        do: {:ok, ends},
-        else: {:ok, NaiveDateTime.add(ends, 1, :day)}
+        do: check_gap(ends, tz),
+        else: ends |> NaiveDateTime.add(1, :day) |> check_gap(tz)
     end
   end
 
-  defp full(text) do
+  defp full(text, tz) do
     with {:ok, date, time} <- split(text),
          [_, year, month, day] <- Regex.run(~r/^(\d{4})-(\d{1,2})-(\d{1,2})$/, date),
          {:ok, date} <- new_date(String.to_integer(year), String.to_integer(month), day),
          {:ok, time} <- time(time) do
-      {:ok, NaiveDateTime.new!(date, time)}
+      check_gap(NaiveDateTime.new!(date, time), tz)
     else
       _ -> :error
     end

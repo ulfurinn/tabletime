@@ -77,29 +77,59 @@ defmodule TableTime.Discord.TimeInputTest do
     end
   end
 
-  describe "parse_end/2" do
+  describe "parse_end/3" do
     @start ~N[2026-12-04 19:00:00]
 
     test "a time is the same evening, or past midnight" do
-      assert TimeInput.parse_end("23:00", @start) == {:ok, ~N[2026-12-04 23:00:00]}
-      assert TimeInput.parse_end("11pm", @start) == {:ok, ~N[2026-12-04 23:00:00]}
-      assert TimeInput.parse_end("01:00", @start) == {:ok, ~N[2026-12-05 01:00:00]}
+      assert TimeInput.parse_end("23:00", @start, @tz) == {:ok, ~N[2026-12-04 23:00:00]}
+      assert TimeInput.parse_end("11pm", @start, @tz) == {:ok, ~N[2026-12-04 23:00:00]}
+      assert TimeInput.parse_end("01:00", @start, @tz) == {:ok, ~N[2026-12-05 01:00:00]}
     end
 
     test "a duration" do
-      assert TimeInput.parse_end("+4h", @start) == {:ok, ~N[2026-12-04 23:00:00]}
-      assert TimeInput.parse_end("+ 4h 30m", @start) == {:ok, ~N[2026-12-04 23:30:00]}
-      assert TimeInput.parse_end("+90m", @start) == {:ok, ~N[2026-12-04 20:30:00]}
+      assert TimeInput.parse_end("+4h", @start, @tz) == {:ok, ~N[2026-12-04 23:00:00]}
+      assert TimeInput.parse_end("+ 4h 30m", @start, @tz) == {:ok, ~N[2026-12-04 23:30:00]}
+      assert TimeInput.parse_end("+90m", @start, @tz) == {:ok, ~N[2026-12-04 20:30:00]}
     end
 
     test "a full date" do
-      assert TimeInput.parse_end("2026-12-05 12:00", @start) == {:ok, ~N[2026-12-05 12:00:00]}
+      assert TimeInput.parse_end("2026-12-05 12:00", @start, @tz) ==
+               {:ok, ~N[2026-12-05 12:00:00]}
     end
 
     test "anything else is refused, with an example" do
       for text <- ["late", "", "+", "+0h", "25:00", "4h"] do
-        assert {:error, message} = TimeInput.parse_end(text, @start), text
+        assert {:error, message} = TimeInput.parse_end(text, @start, @tz), text
         assert message =~ "23:00"
+      end
+    end
+  end
+
+  describe "parse_end/3, when clocks change" do
+    # Forward on 28 March 2027 (02:00 is 03:00), back on 31 October 2027.
+    @spring ~N[2027-03-27 23:00:00]
+    @autumn ~N[2027-10-30 23:00:00]
+
+    test "a duration is as long as it says" do
+      assert TimeInput.parse_end("+4h", @spring, @tz) == {:ok, ~N[2027-03-28 04:00:00]}
+      assert TimeInput.parse_end("+5h", @autumn, @tz) == {:ok, ~N[2027-10-31 03:00:00]}
+    end
+
+    test "a duration never lands in the skipped hour" do
+      assert TimeInput.parse_end("+3h30m", @spring, @tz) == {:ok, ~N[2027-03-28 03:30:00]}
+    end
+
+    test "a duration may land in the repeated hour the first time, not the second" do
+      assert TimeInput.parse_end("+3h", @autumn, @tz) == {:ok, ~N[2027-10-31 02:00:00]}
+      assert {:error, message} = TimeInput.parse_end("+4h", @autumn, @tz)
+      assert message =~ "02:00"
+      assert message =~ "twice"
+    end
+
+    test "a time in the skipped hour is refused" do
+      for text <- ["02:30", "2027-03-28 02:30"] do
+        assert {:error, message} = TimeInput.parse_end(text, @spring, @tz)
+        assert message =~ "clocks"
       end
     end
   end
@@ -109,7 +139,9 @@ defmodule TableTime.Discord.TimeInputTest do
 
     for ends <- [~N[2026-12-04 23:00:00], ~N[2026-12-05 01:00:00], ~N[2026-12-06 12:00:00]] do
       assert starts |> TimeInput.format_start() |> start() == {:ok, starts}
-      assert ends |> TimeInput.format_end(starts) |> TimeInput.parse_end(starts) == {:ok, ends}
+
+      assert ends |> TimeInput.format_end(starts, @tz) |> TimeInput.parse_end(starts, @tz) ==
+               {:ok, ends}
     end
   end
 end

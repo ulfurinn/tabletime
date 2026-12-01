@@ -92,7 +92,7 @@ defmodule TableTime.Discord.Booking do
 
   defp times(%{"start" => starts, "end" => ends}, tz) do
     with {:ok, starts} <- TimeInput.parse_start(starts || "", tz),
-         {:ok, ends} <- TimeInput.parse_end(ends || "", starts) do
+         {:ok, ends} <- TimeInput.parse_end(ends || "", starts, tz) do
       {:ok, %{starts_at_local: starts, ends_at_local: ends}}
     else
       {:error, message} -> {:invalid, message}
