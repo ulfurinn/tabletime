@@ -27,6 +27,13 @@ defmodule TableTimeWeb.Router do
     get "/readyz", HealthController, :ready
   end
 
+  # Calendar feeds, for any client with the link: no pipeline either. Their
+  # paths are permanent, and secret, so they aren't logged.
+  scope "/ics", TableTimeWeb do
+    get "/g/:file", FeedController, :guild, log: false
+    get "/u/:file", FeedController, :user, log: false
+  end
+
   scope "/", TableTimeWeb do
     pipe_through :browser
 

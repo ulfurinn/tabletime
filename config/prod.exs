@@ -14,6 +14,8 @@ config :table_time, TableTimeWeb.Endpoint,
 # Note `:force_ssl` is required to be set at compile-time.
 config :table_time, TableTimeWeb.Endpoint,
   force_ssl: [
+    # The paths of the calendar feeds are secrets.
+    log: false,
     rewrite_on: [:x_forwarded_proto],
     exclude: [
       paths: ["/healthz", "/readyz"],
