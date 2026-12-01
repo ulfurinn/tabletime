@@ -5,7 +5,8 @@ defmodule TableTime.Scheduling.Changes.EnsureRoom do
 
   The session row is locked (`SELECT … FOR UPDATE`) inside the action's
   transaction, so two people can't take the last seat at the same time.
-  Someone who has already joined passes, which keeps `join` idempotent.
+  Someone who has already joined passes while the session is on, which keeps
+  `join` idempotent.
   """
 
   use Ash.Resource.Change
@@ -36,9 +37,6 @@ defmodule TableTime.Scheduling.Changes.EnsureRoom do
       session == nil ->
         Ash.Changeset.add_error(changeset, field: :session_id, message: "session not found")
 
-      Ash.exists?(Ash.Query.filter(participants, user_id == ^user_id), opts) ->
-        changeset
-
       session.status != :scheduled ->
         Ash.Changeset.add_error(changeset,
           field: :session_id,
@@ -47,6 +45,9 @@ defmodule TableTime.Scheduling.Changes.EnsureRoom do
 
       DateTime.compare(session.ends_at, DateTime.utc_now()) != :gt ->
         Ash.Changeset.add_error(changeset, field: :session_id, message: "session is over")
+
+      Ash.exists?(Ash.Query.filter(participants, user_id == ^user_id), opts) ->
+        changeset
 
       session.capacity && Ash.count!(participants, opts) >= session.capacity ->
         Ash.Changeset.add_error(changeset, field: :session_id, message: "session is full")

@@ -67,6 +67,26 @@ defmodule TableTime.Scheduling.ParticipationTest do
       assert {:error, %Ash.Error.Invalid{}} = join(ctx, session, member_fixture(ctx.guild))
     end
 
+    test "is refused for a session that's off or over, even to someone going", ctx do
+      user = member_fixture(ctx.guild)
+
+      [cancelled, completed, ended] =
+        for _ <- 1..3 do
+          session = session_fixture(ctx.guild, ctx.host)
+          {:ok, _} = join(ctx, session, user)
+          session
+        end
+
+      Scheduling.cancel_session!(cancelled, tenant: ctx.guild, authorize?: false)
+      Scheduling.complete_session!(completed, tenant: ctx.guild, authorize?: false)
+      TableTime.TimeTravel.ended(ended, 1)
+
+      for {session, text} <- [{cancelled, "cancelled"}, {completed, "completed"}, {ended, "over"}] do
+        assert {:error, %Ash.Error.Invalid{} = error} = join(ctx, session, user)
+        assert Exception.message(error) =~ "session is #{text}"
+      end
+    end
+
     test "a session from another guild can't be joined", ctx do
       other = guild_fixture()
       session = session_fixture(other, member_fixture(other))
