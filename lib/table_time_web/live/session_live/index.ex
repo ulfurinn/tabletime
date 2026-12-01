@@ -18,10 +18,12 @@ defmodule TableTimeWeb.SessionLive.Index do
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
-      Phoenix.PubSub.subscribe(
-        TableTime.PubSub,
-        Scheduling.topic(socket.assigns.current_guild, :sessions)
-      )
+      for kind <- [:sessions, :feed] do
+        Phoenix.PubSub.subscribe(
+          TableTime.PubSub,
+          Scheduling.topic(socket.assigns.current_guild, kind)
+        )
+      end
     end
 
     {:ok,
@@ -64,7 +66,8 @@ defmodule TableTimeWeb.SessionLive.Index do
         </li>
       </ol>
 
-      <details id="server-feed" class="feed">
+      <%!-- Opening it is the browser's doing, which an update would undo. --%>
+      <details id="server-feed" class="feed" phx-mounted={JS.ignore_attributes("open")}>
         <summary>Calendar feed</summary>
         <div class="flow">
           <p>
@@ -90,6 +93,10 @@ defmodule TableTimeWeb.SessionLive.Index do
   end
 
   @impl true
+  def handle_info(%Ash.Notifier.Notification{resource: Scheduling.Guild, data: guild}, socket) do
+    {:noreply, assign(socket, feed: Links.guild_feed(guild))}
+  end
+
   def handle_info(%Ash.Notifier.Notification{}, socket) do
     {:noreply, load_sessions(socket)}
   end

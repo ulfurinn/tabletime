@@ -59,6 +59,24 @@ defmodule TableTimeWeb.SessionLiveTest do
              )
     end
 
+    test "an open page shows the server's new feed link", %{conn: conn, guild: guild} do
+      {:ok, view, _html} = live(conn, ~p"/g/#{guild.id}")
+
+      new = Scheduling.rotate_guild_ics_token!(guild, authorize?: false)
+
+      assert has_element?(view, "#server-feed-url", "/ics/g/#{new.ics_token}.ics")
+      refute has_element?(view, "#server-feed-url", guild.ics_token)
+    end
+
+    test "the feed section keeps open while the page updates", %{conn: conn, guild: guild} do
+      {:ok, view, _html} = live(conn, ~p"/g/#{guild.id}")
+
+      assert has_element?(
+               view,
+               ~s(details#server-feed[phx-mounted*="ignore_attrs"][phx-mounted*="open"])
+             )
+    end
+
     test "signed-out visitors go to sign in", %{guild: guild} do
       assert {:error, {:redirect, %{to: "/sign-in"}}} = live(build_conn(), ~p"/g/#{guild.id}")
     end

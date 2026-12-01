@@ -8,7 +8,8 @@ defmodule TableTime.Scheduling.Guild do
     otp_app: :table_time,
     domain: TableTime.Scheduling,
     data_layer: AshPostgres.DataLayer,
-    authorizers: [Ash.Policy.Authorizer]
+    authorizers: [Ash.Policy.Authorizer],
+    notifiers: [Ash.Notifier.PubSub]
 
   postgres do
     table "guilds"
@@ -68,6 +69,15 @@ defmodule TableTime.Scheduling.Guild do
     end
 
     # `provision` and `deactivate` have no policy: only the login sync and the bot run them.
+  end
+
+  # See `TableTime.Scheduling.topic/2`.
+  pub_sub do
+    module Phoenix.PubSub
+    name TableTime.PubSub
+    prefix "guild"
+
+    publish :rotate_ics_token, [:id, "feed"]
   end
 
   attributes do

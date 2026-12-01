@@ -22,10 +22,11 @@ defmodule TableTime.Scheduling do
 
   @doc """
   The PubSub topic a guild's changes are broadcast on: `:sessions` (sessions,
-  participants and interest) or `:venues`.
+  participants and interest), `:venues`, or `:feed` (a new link to its
+  calendar feed).
   """
-  @spec topic(Ash.ToTenant.t(), :sessions | :venues) :: String.t()
-  def topic(guild, kind) when kind in [:sessions, :venues] do
+  @spec topic(Ash.ToTenant.t(), :sessions | :venues | :feed) :: String.t()
+  def topic(guild, kind) when kind in [:sessions, :venues, :feed] do
     "guild:#{Ash.ToTenant.to_tenant(guild, __MODULE__.Session)}:#{kind}"
   end
 
