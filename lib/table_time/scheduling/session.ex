@@ -172,6 +172,7 @@ defmodule TableTime.Scheduling.Session do
       change Changes.SetTimesFromLocal
       validate Validations.SessionTimes
       change Changes.FlagLateChange
+      change {Changes.BumpCalendarVersion, when_shown?: true}
       change Changes.BumpSyncVersion
     end
 
@@ -179,6 +180,7 @@ defmodule TableTime.Scheduling.Session do
       require_atomic? false
       change transition_state(:cancelled)
       change {Changes.FlagLateChange, cancel?: true}
+      change Changes.BumpCalendarVersion
       change Changes.BumpSyncVersion
     end
 
@@ -191,7 +193,13 @@ defmodule TableTime.Scheduling.Session do
     update :reassign_venue do
       description "Moves the session to another venue when venues are merged."
       accept [:venue_id]
+      change Changes.BumpCalendarVersion
       change Changes.BumpSyncVersion
+    end
+
+    update :touch_calendar do
+      description "Counts a change of the session's venue, which calendars show."
+      change Changes.BumpCalendarVersion
     end
 
     update :request_sync do
@@ -267,6 +275,7 @@ defmodule TableTime.Scheduling.Session do
     policy action([
              :complete,
              :reassign_venue,
+             :touch_calendar,
              :request_sync,
              :record_discord_ids,
              :mark_synced,
@@ -398,6 +407,19 @@ defmodule TableTime.Scheduling.Session do
       public? true
     end
 
+    attribute :calendar_sequence, :integer do
+      description "Incremented by every change that calendar feeds show: their `SEQUENCE`."
+      allow_nil? false
+      default 0
+    end
+
+    # Not `updated_at`, which Discord syncs and joins touch too.
+    attribute :calendar_changed_at, :utc_datetime do
+      description "When `calendar_sequence` last changed."
+      allow_nil? false
+      default &DateTime.utc_now/0
+    end
+
     attribute :series_id, :uuid do
       description "The recurring series this occurrence belongs to (ULF-58)."
       public? true
@@ -433,6 +455,10 @@ defmodule TableTime.Scheduling.Session do
   calculations do
     calculate :needs_discord_sync?, :boolean, expr(sync_version > discord_synced_version) do
       description "Whether Discord is behind."
+    end
+
+    calculate :in_feeds?, :boolean, expr(ends_at > ago(30, :day)) do
+      description "Whether the session is recent enough for the calendar feeds."
     end
 
     calculate :going?, :boolean, expr(exists(participants, user_id == ^actor(:id))) do

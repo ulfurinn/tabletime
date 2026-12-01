@@ -34,7 +34,9 @@ defmodule TableTime.Scheduling.Venue do
 
     update :update do
       primary? true
+      require_atomic? false
       accept [:name, :address]
+      change TableTime.Scheduling.Changes.TouchVenueSessions
     end
 
     destroy :merge do
