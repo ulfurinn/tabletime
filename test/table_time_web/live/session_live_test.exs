@@ -48,6 +48,15 @@ defmodule TableTimeWeb.SessionLiveTest do
                live(conn, ~p"/g/#{stranger.id}")
     end
 
+    test "the server switcher offers to add another server", %{conn: conn, guild: guild} do
+      {:ok, view, _html} = live(conn, ~p"/g/#{guild.id}")
+
+      assert has_element?(
+               view,
+               ~s(#guild-switcher a#add-server[href^="https://discord.com/oauth2/authorize?"][href*="client_id=test-client-id"])
+             )
+    end
+
     test "every member gets the server's feed link", %{conn: conn, guild: guild} do
       {:ok, view, _html} = live(conn, ~p"/g/#{guild.id}")
 

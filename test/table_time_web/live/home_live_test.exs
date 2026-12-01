@@ -40,6 +40,7 @@ defmodule TableTimeWeb.HomeLiveTest do
 
     {:ok, view, _html} = live(log_in_user(conn, user), ~p"/")
 
+    assert has_element?(view, "#guild-switcher #add-server")
     assert has_element?(view, "#guild-#{a.id}")
     assert has_element?(view, "#guild-#{b.id}")
 

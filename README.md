@@ -40,10 +40,11 @@ permissions: View Channels, Send Messages, Embed Links, Create Public Threads,
 Send Messages in Threads and Create Events. It needs no privileged intents.
 Manage Events isn't needed: the bot only touches events it created itself.
 
-People without servers get a link for that on the home page. In dev it has the
-scopes and permissions. In prod it only has the application's ID, so set them
-in the Developer Portal, under Installation → Default Install Settings, for
-Guild Install. Without `DISCORD_CLIENT_ID` there's no link.
+The home page (for people without servers) and the server switcher have a link
+for that. In dev it has the scopes and permissions. In prod it only has the
+application's ID, so set them in the Developer Portal, under Installation →
+Default Install Settings, for Guild Install. Without `DISCORD_CLIENT_ID` there's
+no link.
 
 Someone with Manage Server then runs `/tabletime-setup` to choose the booking
 channel and the server's time zone. Until then the bot answers nothing else.

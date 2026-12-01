@@ -5,6 +5,8 @@ defmodule TableTimeWeb.Layouts do
   """
   use TableTimeWeb, :html
 
+  alias TableTime.Discord.Install
+
   # Embed all files in layouts/* within this module.
   # The default root.html.heex file contains the HTML
   # skeleton of your application, namely HTML headers
@@ -55,6 +57,9 @@ defmodule TableTimeWeb.Layouts do
               >
                 {guild.name}
               </.link>
+            </li>
+            <li :if={url = Install.url()} class="add-server">
+              <.link href={url} id="add-server">{gettext("Add to another server")}</.link>
             </li>
           </ul>
         </details>
