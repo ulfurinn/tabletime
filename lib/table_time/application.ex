@@ -14,15 +14,13 @@ defmodule TableTime.Application do
     children = [
       TableTimeWeb.Telemetry,
       TableTime.Repo,
-      {Oban, oban_config(Application.fetch_env!(:table_time, Oban))},
-      # Start a worker by calling: TableTime.Worker.start_link(arg)
-      # {TableTime.Worker, arg},
-      # Start to serve requests, typically the last entry
       # Connects web and bot nodes, so that what happens on one reaches the
       # LiveViews on the other through PubSub.
       {Cluster.Supervisor, [topologies, [name: TableTime.ClusterSupervisor]]},
       {Phoenix.PubSub, name: TableTime.PubSub},
       TableTimeWeb.Endpoint,
+      # After what its jobs use: some may be due at once.
+      {Oban, oban_config(Application.fetch_env!(:table_time, Oban))},
       {AshAuthentication.Supervisor, [otp_app: :table_time]},
       TableTime.Discord.Drafts
       | TableTime.Discord.Bot.children(bot_enabled?, discord_token)
