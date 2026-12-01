@@ -34,6 +34,7 @@ defmodule TableTime.Scheduling do
       define :provision_guild, action: :provision, args: [:discord_id, :name]
       define :get_guild, action: :read, get_by: [:id]
       define :get_guild_by_discord_id, action: :read, get_by: [:discord_id]
+      define :get_guild_by_ics_token, action: :read, get_by: [:ics_token]
       define :list_guilds, action: :read, default_options: [query: [sort: [name: :asc]]]
       define :update_guild_settings, action: :update_settings
       define :setup_guild, action: :setup
@@ -54,6 +55,8 @@ defmodule TableTime.Scheduling do
       define :get_session, action: :read, get_by: [:id]
       define :list_sessions, action: :read
       define :list_upcoming_sessions, action: :upcoming
+      define :list_calendar_sessions, action: :calendar
+      define :list_my_calendar_sessions, action: :my_calendar
       define :cancel_session, action: :cancel
       define :complete_session, action: :complete
     end

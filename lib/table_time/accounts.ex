@@ -12,6 +12,7 @@ defmodule TableTime.Accounts do
     resource TableTime.Accounts.User do
       define :upsert_user_from_discord, action: :upsert_from_discord
       define :get_user, action: :read, get_by: [:id]
+      define :get_user_by_ics_token, action: :read, get_by: [:ics_token]
       define :set_user_timezone, action: :set_timezone, args: [:timezone]
       define :rotate_user_ics_token, action: :rotate_ics_token
     end

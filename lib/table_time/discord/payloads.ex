@@ -39,8 +39,7 @@ defmodule TableTime.Discord.Payloads do
 
   @doc "The session's page."
   @spec url(map(), map()) :: String.t()
-  def url(session, guild),
-    do: TableTimeWeb.Endpoint.url() <> "/g/#{guild.id}/sessions/#{session.id}"
+  defdelegate url(session, guild), to: TableTimeWeb.Links, as: :session
 
   @doc "Cuts `text` to `limit` UTF-16 code units, which is how Discord counts."
   @spec truncate(String.t(), pos_integer()) :: String.t()

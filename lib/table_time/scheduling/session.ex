@@ -137,6 +137,24 @@ defmodule TableTime.Scheduling.Session do
       prepare build(sort: [starts_at: :asc])
     end
 
+    read :calendar do
+      description "Sessions that belong in the calendar feeds, whatever their status."
+      filter expr(in_feeds?)
+      prepare build(sort: [starts_at: :asc, id: :asc])
+    end
+
+    read :my_calendar do
+      description "Of those, the ones the actor hosts or goes to, and is interested in if asked."
+      argument :interested?, :boolean, allow_nil?: false, default: false
+
+      filter expr(
+               in_feeds? and
+                 (host_id == ^actor(:id) or going? or (^arg(:interested?) and interested?))
+             )
+
+      prepare build(sort: [starts_at: :asc, id: :asc])
+    end
+
     create :create do
       primary? true
       accept [:title, :description, :capacity, :planned_games, :timezone]
