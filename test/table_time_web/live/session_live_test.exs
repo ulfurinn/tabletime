@@ -48,6 +48,17 @@ defmodule TableTimeWeb.SessionLiveTest do
                live(conn, ~p"/g/#{stranger.id}")
     end
 
+    test "every member gets the server's feed link", %{conn: conn, guild: guild} do
+      {:ok, view, _html} = live(conn, ~p"/g/#{guild.id}")
+
+      assert has_element?(view, "#server-feed #server-feed-url", "/ics/g/#{guild.ics_token}.ics")
+
+      assert has_element?(
+               view,
+               ~s(a#server-feed-webcal[href^="webcal://"][href$="/ics/g/#{guild.ics_token}.ics"])
+             )
+    end
+
     test "signed-out visitors go to sign in", %{guild: guild} do
       assert {:error, {:redirect, %{to: "/sign-in"}}} = live(build_conn(), ~p"/g/#{guild.id}")
     end

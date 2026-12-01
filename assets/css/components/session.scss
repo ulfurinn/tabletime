@@ -86,6 +86,12 @@
     background: var(--color-surface);
   }
 
+  // Long, and without a place to break.
+  .feed-url {
+    overflow-wrap: anywhere;
+  }
+
+  .feed > summary,
   .advanced summary {
     color: var(--color-muted);
     cursor: pointer;

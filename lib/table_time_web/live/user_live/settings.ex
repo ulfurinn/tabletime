@@ -1,10 +1,8 @@
 defmodule TableTimeWeb.UserLive.Settings do
   @moduledoc """
   The user's own settings: a personal time zone (only for people who play in
-  several cities) and their calendar feed link.
-
-  The feed itself is served by ULF-53; this page shows its URL and can
-  replace the secret in it.
+  several cities) and their calendar feed link, with a secret in it that they
+  can replace.
   """
 
   use TableTimeWeb, :live_view
@@ -12,6 +10,8 @@ defmodule TableTimeWeb.UserLive.Settings do
   alias TableTime.Accounts
   alias TableTime.Accounts.User
   alias TableTime.TimeZones
+  alias TableTimeWeb.FeedComponents
+  alias TableTimeWeb.Links
 
   on_mount {TableTimeWeb.LiveUserAuth, :live_user_required}
 
@@ -49,7 +49,10 @@ defmodule TableTimeWeb.UserLive.Settings do
           Subscribe to this link in your calendar app to see the sessions you're hosting or going to,
           across all your servers. Keep it to yourself: anyone with the link can see them.
         </p>
-        <p><code id="feed-url">{@feed_url}</code></p>
+        <FeedComponents.feed_links id="feed" links={@feed} />
+        <p>
+          Add <code>?interested=1</code> to the link to see the sessions you're interested in, too.
+        </p>
         <.button phx-click="rotate" id="rotate-feed">Replace the link</.button>
       </section>
     </Layouts.app>
@@ -95,7 +98,7 @@ defmodule TableTimeWeb.UserLive.Settings do
     assign(socket,
       user: user,
       form: to_form(form),
-      feed_url: TableTimeWeb.Endpoint.url() <> "/ics/u/#{user.ics_token}.ics"
+      feed: Links.user_feed(user)
     )
   end
 end

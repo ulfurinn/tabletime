@@ -8,6 +8,8 @@ defmodule TableTimeWeb.SessionLive.Index do
   use TableTimeWeb, :live_view
 
   alias TableTime.Scheduling
+  alias TableTimeWeb.FeedComponents
+  alias TableTimeWeb.Links
   alias TableTimeWeb.SessionLive.Components
 
   on_mount {TableTimeWeb.LiveUserAuth, :live_user_required}
@@ -24,7 +26,10 @@ defmodule TableTimeWeb.SessionLive.Index do
 
     {:ok,
      socket
-     |> assign(page_title: socket.assigns.current_guild.name)
+     |> assign(
+       page_title: socket.assigns.current_guild.name,
+       feed: Links.guild_feed(socket.assigns.current_guild)
+     )
      |> load_sessions()}
   end
 
@@ -58,6 +63,19 @@ defmodule TableTimeWeb.SessionLive.Index do
           <Components.participation session={session} />
         </li>
       </ol>
+
+      <details id="server-feed" class="feed">
+        <summary>Calendar feed</summary>
+        <div class="flow">
+          <p>
+            Subscribe to this link in your calendar app to see this server's sessions. Anyone with the
+            link can see them, so share it only with members. Your own sessions are in the feed in <.link navigate={
+              ~p"/me"
+            }>your settings</.link>.
+          </p>
+          <FeedComponents.feed_links id="server-feed" links={@feed} />
+        </div>
+      </details>
     </Layouts.app>
     """
   end
