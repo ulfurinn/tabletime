@@ -352,6 +352,36 @@ defmodule TableTime.Discord.HandlersTest do
     end
   end
 
+  describe "/tabletime calendar" do
+    defp calendar(ctx, member),
+      do: interact(command(ctx.guild, ["tabletime", "calendar"], %{}, member))
+
+    test "gives out both feeds' links, only to whoever asked", ctx do
+      response = calendar(ctx, ctx.member)
+      assert response["data"]["flags"] == 64
+
+      for path <- ["/ics/u/#{ctx.host.ics_token}.ics", "/ics/g/#{ctx.guild.ics_token}.ics"],
+          url = TableTimeWeb.Endpoint.url() <> path do
+        # In code, where Discord doesn't fetch links to preview them.
+        assert text(response) =~ "`#{url}`"
+        assert text(response) =~ "`#{String.replace(url, ~r/^https?/, "webcal")}`"
+      end
+
+      assert text(response) =~ "for Proton / Outlook web"
+    end
+
+    test "works for someone new to Table Time", ctx do
+      member = discord_member()
+      text = calendar(ctx, member) |> text()
+
+      user =
+        TableTime.Accounts.User
+        |> Ash.get!([discord_id: member.discord_id], authorize?: false)
+
+      assert text =~ "/ics/u/#{user.ics_token}.ics"
+    end
+  end
+
   describe "/tabletime sessions" do
     defp list(ctx),
       do: text(interact(command(ctx.guild, ["tabletime", "sessions"], %{}, ctx.member)))

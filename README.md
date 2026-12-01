@@ -49,13 +49,28 @@ channel and the server's time zone. Until then the bot answers nothing else.
 - Deleting or cancelling the event in Discord before it begins cancels the
   session.
 - "Interested" on the event is copied back as interest. It isn't a commitment.
-- `/tabletime book | edit | cancel | sessions`. Commands, buttons and forms run
+- `/tabletime book | edit | cancel | sessions | calendar`. Commands, buttons and forms run
   the same Ash actions as the web, as the Discord user.
 - Late changes are announced in the thread on the session's message.
 
 Nostrum only holds the gateway connection, and only
 `TableTime.Discord.Consumer` knows its structs. REST calls go through Req
 (`TableTime.Discord.API`).
+
+## Calendar feeds
+
+`/ics/g/<token>.ics` has a server's sessions, `/ics/u/<token>.ics` those a user
+hosts or goes to in all their servers (`?interested=1` adds interest,
+`?guild=<id>` keeps one server). The token is the only key. It can be replaced
+in the settings, and these paths aren't logged. They must never change:
+subscriptions keep them.
+
+- Sessions leave the feeds 30 days after they end. Cancelled ones stay until
+  then, marked as cancelled.
+- `Session.calendar_sequence` counts the changes calendars show. A change to
+  something new in the feed has to bump it (`Changes.BumpCalendarVersion`).
+- `TableTime.Feeds.ICS` writes the text. Tests check it strictly, and parse it
+  with `ical`.
 
 ## Domain
 

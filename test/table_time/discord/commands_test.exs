@@ -12,7 +12,7 @@ defmodule TableTime.Discord.CommandsTest do
     assert Enum.map(Commands.definitions(), & &1.name) == ["tabletime", "tabletime-setup"]
 
     assert Enum.map(command("tabletime").options, &{&1.type, &1.name}) ==
-             [{1, "book"}, {1, "edit"}, {1, "cancel"}, {1, "sessions"}]
+             [{1, "book"}, {1, "edit"}, {1, "cancel"}, {1, "sessions"}, {1, "calendar"}]
   end
 
   test "setup is only for Manage Server, and everything only for servers" do
@@ -37,6 +37,7 @@ defmodule TableTime.Discord.CommandsTest do
     assert Commands.resolve(["tabletime", "edit"]) == {:ok, :edit}
     assert Commands.resolve(["tabletime", "cancel"]) == {:ok, :cancel}
     assert Commands.resolve(["tabletime", "sessions"]) == {:ok, :list_sessions}
+    assert Commands.resolve(["tabletime", "calendar"]) == {:ok, :calendar}
     assert Commands.resolve(["tabletime-setup"]) == {:ok, :setup}
     assert Commands.resolve(["tabletime", "nope"]) == :error
   end

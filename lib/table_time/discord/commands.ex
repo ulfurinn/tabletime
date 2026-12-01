@@ -14,7 +14,7 @@ defmodule TableTime.Discord.Commands do
   alias TableTime.Discord.API
   alias TableTime.Discord.Permissions
 
-  @type intent :: :setup | :book | :edit | :cancel | :list_sessions
+  @type intent :: :setup | :book | :edit | :cancel | :list_sessions | :calendar
 
   # Discord's codes.
   @subcommand 1
@@ -119,6 +119,12 @@ defmodule TableTime.Discord.Commands do
             name: "sessions",
             intent: :list_sessions,
             description: "List the upcoming sessions",
+            options: []
+          },
+          %{
+            name: "calendar",
+            intent: :calendar,
+            description: "Get sessions in your calendar app",
             options: []
           }
         ]
