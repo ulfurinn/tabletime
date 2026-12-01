@@ -38,6 +38,20 @@ defmodule TableTimeWeb.SettingsLiveTest do
       assert build_conn() |> get("/ics/g/#{new_token}.ics") |> response(200)
     end
 
+    test "replacing the link keeps unsaved settings", %{conn: conn} do
+      guild = guild_fixture()
+      moderator = member_fixture(guild, %{manage_events?: true})
+      {:ok, view, _html} = live(log_in_user(conn, moderator), ~p"/g/#{guild.id}/settings")
+
+      view
+      |> form("#guild-settings-form", guild: %{late_change_window_hours: "12"})
+      |> render_change()
+
+      view |> element("#rotate-server-feed") |> render_click()
+
+      assert has_element?(view, ~s(#guild_late_change_window_hours[value="12"]))
+    end
+
     test "saving settings after replacing the link keeps the new one", %{conn: conn} do
       guild = guild_fixture()
       moderator = member_fixture(guild, %{manage_events?: true})

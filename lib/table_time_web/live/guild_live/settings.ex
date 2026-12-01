@@ -89,6 +89,8 @@ defmodule TableTimeWeb.GuildLive.Settings do
   def handle_event("save", %{"guild" => params}, socket) do
     case AshPhoenix.Form.submit(socket.assigns.form, params: params) do
       {:ok, guild} ->
+        # The form's record may be older than the feed link.
+        guild = Scheduling.get_guild!(guild.id, actor: socket.assigns.current_user)
         {:noreply, socket |> put_flash(:info, "Settings saved.") |> assign_guild(guild)}
 
       {:error, form} ->
@@ -104,7 +106,8 @@ defmodule TableTimeWeb.GuildLive.Settings do
         {:noreply,
          socket
          |> put_flash(:info, "The old link no longer works. Everyone has to subscribe again.")
-         |> assign_guild(guild)}
+         # Not the form, which may hold unsaved changes.
+         |> assign(current_guild: guild, feed: Links.guild_feed(guild))}
 
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Couldn't replace the link.")}
