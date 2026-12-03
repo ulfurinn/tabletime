@@ -39,6 +39,14 @@ defmodule TableTime.FeedsTest do
     |> Enum.each(&Ash.destroy!(&1, authorize?: false))
   end
 
+  defp cancelled_ago(ctx, hours) do
+    session = session_fixture(ctx.guild, ctx.host)
+    Scheduling.cancel_session!(session, ctx.opts)
+    at = DateTime.utc_now() |> DateTime.add(-hours, :hour) |> DateTime.truncate(:second)
+    TimeTravel.set(session, cancelled_at: at)
+    session
+  end
+
   describe "a server's feed" do
     test "has upcoming, recent and cancelled sessions, of this server only", ctx do
       upcoming = session_fixture(ctx.guild, ctx.host)
@@ -57,6 +65,13 @@ defmodule TableTime.FeedsTest do
       statuses = Map.new(events, &{&1.uid, &1.status})
       assert statuses[uid(cancelled)] == :cancelled
       assert statuses[uid(upcoming)] == :confirmed
+    end
+
+    test "drops a session 48 hours after it was cancelled", ctx do
+      kept = cancelled_ago(ctx, 47)
+      cancelled_ago(ctx, 48)
+      assert [%{status: :cancelled} = event] = server_feed(ctx.guild)
+      assert event.uid == uid(kept)
     end
 
     test "a completed session is confirmed", ctx do
@@ -131,6 +146,13 @@ defmodule TableTime.FeedsTest do
       old = session_fixture(ctx.guild, ctx.host)
       TimeTravel.ended(old, 31)
       assert [%{status: :cancelled}] = own_feed(ctx.host)
+    end
+
+    test "drops a session 48 hours after it was cancelled", ctx do
+      kept = cancelled_ago(ctx, 47)
+      cancelled_ago(ctx, 48)
+      assert [%{status: :cancelled} = event] = own_feed(ctx.host)
+      assert event.uid == uid(kept)
     end
 
     test "loses a server they left", ctx do

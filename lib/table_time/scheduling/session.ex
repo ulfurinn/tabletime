@@ -17,6 +17,13 @@ defmodule TableTime.Scheduling.Session do
     extensions: [AshStateMachine, AshOban]
 
   alias TableTime.Scheduling.Changes
+
+  # See `TableTime.Feeds`.
+  @cancelled_kept_for_hours Application.compile_env(
+                              :table_time,
+                              [TableTime.Feeds, :cancelled_kept_for_hours],
+                              48
+                            )
   alias TableTime.Scheduling.Validations
 
   postgres do
@@ -483,7 +490,12 @@ defmodule TableTime.Scheduling.Session do
       description "Whether Discord is behind."
     end
 
-    calculate :in_feeds?, :boolean, expr(ends_at > ago(30, :day)) do
+    calculate :in_feeds?,
+              :boolean,
+              expr(
+                ends_at > ago(30, :day) and
+                  (is_nil(cancelled_at) or cancelled_at > ago(@cancelled_kept_for_hours, :hour))
+              ) do
       description "Whether the session is recent enough for the calendar feeds."
     end
 

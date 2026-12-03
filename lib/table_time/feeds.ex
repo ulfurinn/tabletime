@@ -3,9 +3,12 @@ defmodule TableTime.Feeds do
   The calendar feeds people subscribe to: a server's sessions, or one user's
   across their servers. Whoever has a feed's token may read it.
 
-  Feeds are cut off a while after sessions end, as Proton limits their size.
-  A cancelled session stays until then, marked as cancelled: calendars may
-  otherwise keep showing it.
+  Feeds are cut off 30 days after sessions end, as Proton limits their size.
+  A cancelled session stays for 48 hours after it was cancelled, marked as
+  cancelled, as calendars may otherwise keep showing it; then it's dropped
+  too. The 48 hours are set at compile time:
+
+      config :table_time, TableTime.Feeds, cancelled_kept_for_hours: 48
   """
 
   alias TableTime.Accounts
