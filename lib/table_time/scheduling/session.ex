@@ -197,6 +197,7 @@ defmodule TableTime.Scheduling.Session do
     update :cancel do
       require_atomic? false
       change transition_state(:cancelled)
+      change set_attribute(:cancelled_at, &DateTime.utc_now/0)
       change {Changes.FlagLateChange, cancel?: true}
       change Changes.BumpCalendarVersion
       change Changes.BumpSyncVersion
@@ -437,6 +438,12 @@ defmodule TableTime.Scheduling.Session do
       description "When `calendar_sequence` last changed."
       allow_nil? false
       default &DateTime.utc_now/0
+    end
+
+    # Not `calendar_changed_at`: a venue change still bumps that afterwards.
+    attribute :cancelled_at, :utc_datetime do
+      description "When the session was cancelled."
+      public? true
     end
 
     attribute :series_id, :uuid do

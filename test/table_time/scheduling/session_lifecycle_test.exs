@@ -52,6 +52,14 @@ defmodule TableTime.Scheduling.SessionLifecycleTest do
                )
     end
 
+    test "cancelling records when", ctx do
+      session = session_in(ctx, 48)
+      assert session.cancelled_at == nil
+
+      cancelled = Scheduling.cancel_session!(session, tenant: ctx.guild, authorize?: false)
+      assert DateTime.diff(DateTime.utc_now(), cancelled.cancelled_at) in 0..5
+    end
+
     test "upcoming lists scheduled sessions that haven't ended, soonest first", ctx do
       later = session_in(ctx, 72)
       sooner = session_in(ctx, 48)
