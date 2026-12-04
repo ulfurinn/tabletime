@@ -33,6 +33,15 @@ defmodule TableTime.Scheduling.SeriesLifecycleTest do
     assert date == first.occurrence_date
   end
 
+  test "pausing cancels a night someone took on hosting", ctx do
+    [first | _] = by_date(ctx) |> Map.values() |> Enum.sort_by(& &1.starts_at, DateTime)
+    Scheduling.claim_host!(first, actor: member_fixture(ctx.guild), tenant: ctx.guild)
+
+    Scheduling.pause_series!(ctx.series, ctx.opts)
+
+    assert by_date(ctx)[first.occurrence_date].status == :cancelled
+  end
+
   test "resuming books the removed nights again, but not the cancelled one", ctx do
     nights = by_date(ctx)
     [first | _] = nights |> Map.values() |> Enum.sort_by(& &1.starts_at, DateTime)

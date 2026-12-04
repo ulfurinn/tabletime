@@ -73,5 +73,13 @@ defmodule TableTime.Scheduling.SeriesPropagationTest do
                night(~D[2026-12-08], participants: [], interests: [], discord_event_id: 1)
              )
     end
+
+    test "someone who took on hosting counts; the series' own host doesn't" do
+      night = night(~D[2026-12-08], participants: [], interests: [], host_id: "volunteer")
+
+      refute Propagation.empty?(night)
+      refute Propagation.empty?(night, "default")
+      assert Propagation.empty?(night, "volunteer")
+    end
   end
 end

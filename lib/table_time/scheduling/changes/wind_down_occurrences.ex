@@ -46,7 +46,7 @@ defmodule TableTime.Scheduling.Changes.WindDownOccurrences do
     |> Ash.Query.load([:participants, :interests])
     |> Ash.read!(tenant: guild, authorize?: false)
     |> Enum.reduce_while(:ok, fn session, :ok ->
-      case Propagation.drop(session, guild, actor) do
+      case Propagation.drop(session, series.default_host_id, guild, actor) do
         {:error, error} -> {:halt, {:error, error}}
         _ -> {:cont, :ok}
       end

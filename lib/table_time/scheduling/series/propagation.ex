@@ -51,12 +51,15 @@ defmodule TableTime.Scheduling.Series.Propagation do
 
   @doc """
   Whether a night can be removed without anyone noticing: nobody is going or
-  interested, and it was never posted on Discord, where removing it would
-  leave its event behind. Needs `participants` and `interests` loaded.
+  interested or took on hosting it (the series' `default_host_id` doesn't
+  count), and it was never posted on Discord, where removing it would leave
+  its event behind. Needs `participants` and `interests` loaded.
   """
-  @spec empty?(Session.t()) :: boolean()
-  def empty?(session) do
-    session.participants == [] and session.interests == [] and
+  @spec empty?(Session.t(), String.t() | nil) :: boolean()
+  def empty?(session, default_host_id \\ nil) do
+    # A host counts as someone going, unless it's only the series' own.
+    session.host_id in [nil, default_host_id] and
+      session.participants == [] and session.interests == [] and
       is_nil(session.discord_event_id) and is_nil(session.discord_message_id)
   end
 
@@ -90,7 +93,7 @@ defmodule TableTime.Scheduling.Series.Propagation do
     %{keep: keep, drop: drop} = changes(series_before, series_after, from, guild)
 
     with :ok <- each(keep, &update(&1, guild, actor)),
-         :ok <- each(drop, &drop(&1, guild, actor)) do
+         :ok <- each(drop, &drop(&1, series_before.default_host_id, guild, actor)) do
       Materialise.run(series_after, guild)
     end
   end
@@ -117,7 +120,10 @@ defmodule TableTime.Scheduling.Series.Propagation do
               do: session
 
         cancelled =
-          for session <- drop, not empty?(session), late?(session.starts_at, guild), do: session
+          for session <- drop,
+              not empty?(session, changeset.data.default_host_id),
+              late?(session.starts_at, guild),
+              do: session
 
         Enum.sort_by(moved ++ cancelled, & &1.starts_at, DateTime)
 
@@ -205,8 +211,8 @@ defmodule TableTime.Scheduling.Series.Propagation do
   end
 
   @doc false
-  def drop(session, guild, actor) do
-    if empty?(session),
+  def drop(session, default_host_id, guild, actor) do
+    if empty?(session, default_host_id),
       do: Ash.destroy(session, action: :remove_occurrence, tenant: guild, authorize?: false),
       else: Scheduling.cancel_session(session, actor: actor, tenant: guild, authorize?: false)
   end
