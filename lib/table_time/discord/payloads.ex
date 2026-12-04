@@ -128,7 +128,9 @@ defmodule TableTime.Discord.Payloads do
     }
   end
 
-  defp host(%{host: nil}), do: "Nobody yet: press Host this"
+  defp host(%{host: nil} = session),
+    do: if(components(session) == [], do: "Nobody", else: "Nobody yet: press Host this")
+
   defp host(session), do: truncate(session.host.display_name, 1024)
 
   defp status_field(%{status: :cancelled}), do: %{name: "Status", value: "Cancelled"}

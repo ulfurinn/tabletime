@@ -308,7 +308,7 @@ defmodule TableTime.Scheduling.Session do
 
       # Part of the UPDATE's WHERE: if someone else claimed the night since it
       # was read, nothing is updated and the action fails as stale.
-      change filter(expr(is_nil(host_id) and status == :scheduled))
+      change filter(expr(is_nil(host_id) and status == :scheduled and ends_at > now()))
       change relate_actor(:host)
       change Changes.BumpCalendarVersion
       change Changes.BumpSyncVersion

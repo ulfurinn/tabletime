@@ -61,7 +61,10 @@ defmodule TableTimeWeb.SessionLive.Show do
         <Components.participation session={@session} />
 
         <.button
-          :if={@session.status == :scheduled and is_nil(@session.host_id)}
+          :if={
+            @session.status == :scheduled and is_nil(@session.host_id) and
+              DateTime.after?(@session.ends_at, DateTime.utc_now())
+          }
           phx-click="claim_host"
           id="claim-host"
         >

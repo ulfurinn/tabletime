@@ -17,9 +17,12 @@ defmodule TableTime.Discord.Handlers.Participation do
 
   def handle(%{custom_id: "host:" <> session_id}, %{guild: guild, actor: actor}) do
     with {:ok, session} <- Scheduling.get_session(session_id, actor: actor, tenant: guild),
+         :ok <- claimable(session),
          {:ok, _} <- Scheduling.claim_host(session, actor: actor, tenant: guild) do
       Response.message("You're hosting.")
     else
+      {:refused, message} -> Response.message(message)
+      # Claimed by someone else since it was read.
       {:error, %Ash.Error.Invalid{}} -> Response.message("Someone is hosting it already.")
       {:error, error} -> Response.message(ErrorText.from(error))
     end
@@ -39,6 +42,22 @@ defmodule TableTime.Discord.Handlers.Participation do
     else
       nil -> Response.message("You weren't going.")
       {:error, error} -> Response.message(ErrorText.from(error))
+    end
+  end
+
+  defp claimable(session) do
+    cond do
+      session.host_id != nil ->
+        {:refused, "Someone is hosting it already."}
+
+      session.status != :scheduled ->
+        {:refused, "That night is cancelled."}
+
+      not DateTime.after?(session.ends_at, DateTime.utc_now()) ->
+        {:refused, "That night is over."}
+
+      true ->
+        :ok
     end
   end
 end

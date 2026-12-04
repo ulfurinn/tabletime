@@ -113,5 +113,26 @@ defmodule TableTime.Scheduling.SessionHostTest do
       assert text(response) == "You're hosting."
       assert reload(ctx, ctx.night).host_id != nil
     end
+
+    test "a cancelled night says so, and its message doesn't ask for a host", ctx do
+      stub_rest(fn :post, ["interactions" | _], _ -> {204, nil} end)
+      night = Scheduling.cancel_session!(ctx.night, tenant: ctx.guild, authorize?: false)
+
+      response = interact(component(ctx.guild, "host:#{night.id}", discord_member()))
+      assert text(response) == "That night is cancelled."
+
+      [embed] = Payloads.message(loaded(ctx, night), ctx.guild).embeds
+      assert %{value: "Nobody"} = Enum.find(embed.fields, &(&1.name == "Host"))
+    end
+  end
+
+  test "a night that's over can't be claimed", ctx do
+    TableTime.TimeTravel.ended(ctx.night, 1)
+
+    assert {:error, _} =
+             Scheduling.claim_host(reload(ctx, ctx.night),
+               actor: member_fixture(ctx.guild),
+               tenant: ctx.guild
+             )
   end
 end
