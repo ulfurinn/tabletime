@@ -18,7 +18,12 @@ defmodule TableTime.Fixtures do
         authorize?: false
       )
 
-    case Map.take(attrs, [:default_timezone, :late_change_window_hours]) do
+    case Map.take(attrs, [
+           :default_timezone,
+           :late_change_window_hours,
+           :series_discord_lookahead,
+           :nudge_days_before
+         ]) do
       settings when settings == %{} -> guild
       settings -> Scheduling.update_guild_settings!(guild, settings, authorize?: false)
     end

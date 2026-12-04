@@ -23,6 +23,24 @@ defmodule TableTimeWeb.SettingsLiveTest do
       assert guild.late_change_window_hours == 12
     end
 
+    test "moderators set how many nights of a series are on Discord, and when to nudge", %{
+      conn: conn
+    } do
+      guild = guild_fixture()
+      moderator = member_fixture(guild, %{manage_events?: true})
+      {:ok, view, _html} = live(log_in_user(conn, moderator), ~p"/g/#{guild.id}/settings")
+
+      view
+      |> form("#guild-settings-form",
+        guild: %{series_discord_lookahead: "3", nudge_days_before: "5"}
+      )
+      |> render_submit()
+
+      guild = Scheduling.get_guild!(guild.id, authorize?: false)
+      assert guild.series_discord_lookahead == 3
+      assert guild.nudge_days_before == 5
+    end
+
     test "moderators replace the server's feed link", %{conn: conn} do
       guild = guild_fixture()
       moderator = member_fixture(guild, %{manage_events?: true})

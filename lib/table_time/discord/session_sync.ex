@@ -39,7 +39,8 @@ defmodule TableTime.Discord.SessionSync do
 
     with true <- guild.active? and guild.booking_channel_id != nil,
          {:ok, session} <- load(session_id, guild),
-         true <- session.needs_discord_sync? do
+         # Jobs run the action without checking the trigger's condition again.
+         true <- session.needs_discord_sync? and session.discord_visible? do
       sync(session, guild)
     else
       _ -> :ok
@@ -50,7 +51,7 @@ defmodule TableTime.Discord.SessionSync do
     Scheduling.get_session(session_id,
       tenant: guild,
       authorize?: false,
-      load: [:needs_discord_sync? | Payloads.loads()]
+      load: [:needs_discord_sync?, :discord_visible? | Payloads.loads()]
     )
   end
 

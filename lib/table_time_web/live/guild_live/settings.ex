@@ -1,7 +1,8 @@
 defmodule TableTimeWeb.GuildLive.Settings do
   @moduledoc """
   A guild's settings, for moderators: the default time zone (which
-  `/tabletime-setup` asks for too), the late-change window, and replacing the
+  `/tabletime-setup` asks for too), the late-change window, how many nights
+  of each series are on Discord, when to ask for a host, and replacing the
   link of the calendar feed.
   """
 
@@ -58,6 +59,20 @@ defmodule TableTimeWeb.GuildLive.Settings do
           type="number"
           min="0"
           label="Late-change window, in hours before the start"
+        />
+        <.input
+          field={@form[:series_discord_lookahead]}
+          type="number"
+          min="1"
+          max="10"
+          label="Nights of each series shown on Discord"
+        />
+        <.input
+          field={@form[:nudge_days_before]}
+          type="number"
+          min="1"
+          max="14"
+          label="Ask for a host this many days before a night"
         />
         <.button variant="primary" id="save-settings">Save</.button>
       </.form>

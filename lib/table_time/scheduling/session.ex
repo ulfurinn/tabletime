@@ -76,7 +76,8 @@ defmodule TableTime.Scheduling.Session do
         scheduler_module_name __MODULE__.SyncDiscord.Scheduler
 
         where expr(
-                needs_discord_sync? and guild.active? and not is_nil(guild.booking_channel_id) and
+                needs_discord_sync? and discord_visible? and guild.active? and
+                  not is_nil(guild.booking_channel_id) and
                   (ends_at > now() or not is_nil(discord_message_id))
               )
       end
@@ -571,6 +572,18 @@ defmodule TableTime.Scheduling.Session do
       public? true
     end
 
+    # Not stored anywhere: a relationship can be defined by a filter alone.
+    # `parent/1` refers to the session the relationship is read from.
+    has_many :earlier_upcoming_siblings, __MODULE__ do
+      description "The scheduled nights of the same series that start before this one and haven't ended."
+      no_attributes? true
+
+      filter expr(
+               not is_nil(parent(series_id)) and series_id == parent(series_id) and
+                 status == :scheduled and ends_at > now() and starts_at < parent(starts_at)
+             )
+    end
+
     has_many :participants, TableTime.Scheduling.Participant do
       public? true
     end
@@ -583,6 +596,20 @@ defmodule TableTime.Scheduling.Session do
   calculations do
     calculate :needs_discord_sync?, :boolean, expr(sync_version > discord_synced_version) do
       description "Whether Discord is behind."
+    end
+
+    calculate :discord_visible?,
+              :boolean,
+              expr(
+                is_nil(series_id) or not is_nil(discord_event_id) or
+                  not is_nil(discord_message_id) or
+                  earlier_upcoming_siblings_count < guild.series_discord_lookahead
+              ) do
+      description """
+      Whether the session belongs on Discord: one-off sessions always do, and
+      a series' nights once they're among its next few. A night that's been
+      posted stays, so that it keeps up with changes.
+      """
     end
 
     calculate :in_feeds?,
@@ -606,6 +633,13 @@ defmodule TableTime.Scheduling.Session do
   end
 
   aggregates do
+    count :earlier_upcoming_siblings_count, :earlier_upcoming_siblings do
+      # The Discord sync trigger filters on this in a read across all guilds,
+      # where Ash otherwise requires a tenant for the aggregate. The siblings
+      # are the same series' nights, so they're in the same guild anyway.
+      multitenancy :bypass
+    end
+
     count :going_count, :participants do
       public? true
     end

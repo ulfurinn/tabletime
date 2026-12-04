@@ -29,7 +29,13 @@ defmodule TableTime.Scheduling.Guild do
     end
 
     update :update_settings do
-      accept [:default_timezone, :late_change_window_hours]
+      accept [
+        :default_timezone,
+        :late_change_window_hours,
+        :series_discord_lookahead,
+        :nudge_days_before
+      ]
+
       validate {TableTime.Validations.TimeZone, attribute: :default_timezone}
     end
 
@@ -108,6 +114,22 @@ defmodule TableTime.Scheduling.Guild do
       allow_nil? false
       default 24
       constraints min: 0
+      public? true
+    end
+
+    attribute :series_discord_lookahead, :integer do
+      description "How many upcoming nights of each series are posted on Discord."
+      allow_nil? false
+      default 2
+      constraints min: 1, max: 10
+      public? true
+    end
+
+    attribute :nudge_days_before, :integer do
+      description "How many days ahead the channel is asked to find a host for a night."
+      allow_nil? false
+      default 3
+      constraints min: 1, max: 14
       public? true
     end
 
