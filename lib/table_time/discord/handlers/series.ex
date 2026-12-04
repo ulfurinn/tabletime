@@ -12,9 +12,11 @@ defmodule TableTime.Discord.Handlers.Series do
   alias TableTime.Discord.Response
   alias TableTime.Scheduling
   alias TableTime.Scheduling.Recurrence
+  alias TableTimeWeb.Links
 
   @not_found "Couldn't find that series. Pick one from the list."
-  @shown 15
+  # A line is up to about 230 characters, and a message holds 2000.
+  @shown 8
 
   def handle(%{kind: :autocomplete} = interaction, context),
     do: Suggestions.handle(interaction, context)
@@ -92,7 +94,7 @@ defmodule TableTime.Discord.Handlers.Series do
     end
   end
 
-  defp list(context) do
+  defp list(%{guild: guild} = context) do
     series =
       context
       |> opts()
@@ -105,11 +107,11 @@ defmodule TableTime.Discord.Handlers.Series do
         Response.message("No series yet. Start one on the web.")
 
       series ->
-        lines = series |> Enum.take(@shown) |> Enum.map(&line/1)
+        lines = series |> Enum.take(@shown) |> Enum.map(&line(&1, guild))
 
         rest =
           case length(series) - @shown do
-            more when more > 0 -> ["… and #{more} more on the web"]
+            more when more > 0 -> ["… and [#{more} more](<#{Links.guild(guild)}/series>)"]
             _ -> []
           end
 
@@ -117,7 +119,7 @@ defmodule TableTime.Discord.Handlers.Series do
     end
   end
 
-  defp line(series) do
+  defp line(series, guild) do
     next =
       case {series.status, series.next_night_at} do
         {:paused, _} -> "paused"
@@ -125,7 +127,11 @@ defmodule TableTime.Discord.Handlers.Series do
         {_, at} -> "next <t:#{DateTime.to_unix(at)}:F>"
       end
 
-    "#{name(series)} · #{Recurrence.describe(series.recurrence)} · #{next}"
+    # Discord has no way to escape brackets in a link's text.
+    title = series |> name() |> String.replace("[", "(") |> String.replace("]", ")")
+
+    "[#{title}](<#{Links.series(series, guild)}>) · " <>
+      "#{Recurrence.describe(series.recurrence)} · #{next}"
   end
 
   defp name(series), do: Payloads.truncate(series.title, 80)

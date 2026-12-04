@@ -37,6 +37,7 @@ defmodule TableTime.Discord.SeriesCommandsTest do
 
     assert list =~ "Board games"
     assert list =~ "Every "
+    assert list =~ "(<#{TableTimeWeb.Endpoint.url()}/g/#{ctx.guild.id}/series/#{ctx.series.id}>)"
     assert list =~ ~r/next <t:\d+:F>/
     assert list =~ "Quiet one"
     assert list =~ "paused"

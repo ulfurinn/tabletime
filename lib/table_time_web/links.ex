@@ -18,6 +18,10 @@ defmodule TableTimeWeb.Links do
   @spec session(map(), map()) :: String.t()
   def session(session, guild), do: guild(guild) <> "/sessions/#{session.id}"
 
+  @doc "A series' page."
+  @spec series(map(), map()) :: String.t()
+  def series(series, guild), do: guild(guild) <> "/series/#{series.id}"
+
   @doc "The calendar feed of a server."
   @spec guild_feed(map()) :: feed()
   def guild_feed(guild), do: feed("/ics/g/#{guild.ics_token}.ics")
