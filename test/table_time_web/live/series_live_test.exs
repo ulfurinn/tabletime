@@ -122,6 +122,23 @@ defmodule TableTimeWeb.SeriesLiveTest do
       assert has_element?(view, "#late-nights li")
     end
 
+    test "a host who has left stays selected", %{conn: conn, guild: guild, user: user} do
+      host = member_fixture(guild)
+      series = series_fixture(guild, user, %{default_host_id: host.id})
+
+      TableTime.Accounts.GuildMembership
+      |> Ash.read!(authorize?: false)
+      |> Enum.filter(&(&1.user_id == host.id))
+      |> Enum.each(&Ash.destroy!(&1, authorize?: false))
+
+      {:ok, view, _html} = live(conn, ~p"/g/#{guild.id}/series/#{series.id}/edit")
+
+      assert has_element?(
+               view,
+               "#series-form select[name='series[default_host_id]'] option[selected][value='#{host.id}']"
+             )
+    end
+
     test "other members can't open the edit form", %{conn: conn, guild: guild} do
       series = series_fixture(guild, member_fixture(guild))
 

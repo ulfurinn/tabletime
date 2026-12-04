@@ -112,6 +112,7 @@ defmodule TableTimeWeb.SeriesLive.Form do
          page_title: "Edit #{series.title}",
          series: series,
          froms: froms,
+         hosts: with_current_host(socket.assigns.hosts, series.default_host_id),
          form: to_form(form),
          frequency: to_string(series.recurrence.frequency)
        )}
@@ -324,6 +325,17 @@ defmodule TableTimeWeb.SeriesLive.Form do
     |> Scheduling.list_series_nights!(tenant: guild, authorize?: false)
     |> Enum.map(&Date.to_iso8601(&1.occurrence_date))
     |> Enum.uniq()
+  end
+
+  # A host who has left the server stays the host until someone picks another;
+  # without them in the list, saving would quietly drop them.
+  # Members can't see users they share no server with, so it goes unnamed.
+  defp with_current_host(hosts, nil), do: hosts
+
+  defp with_current_host(hosts, host_id) do
+    if List.keymember?(hosts, host_id, 1),
+      do: hosts,
+      else: hosts ++ [{"Someone who has left the server", host_id}]
   end
 
   # Members can only read their own membership, but a series' host is
