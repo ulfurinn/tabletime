@@ -107,6 +107,11 @@ defmodule TableTime.Scheduling.Series do
       end
     end
 
+    update :reassign_venue do
+      description "Moves the series to another venue when venues are merged."
+      accept [:venue_id]
+    end
+
     update :mark_materialised do
       description "Records how far ahead nights have been booked."
       argument :through, :date, allow_nil?: false
@@ -182,7 +187,7 @@ defmodule TableTime.Scheduling.Series do
       authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
     end
 
-    policy action([:mark_materialised]) do
+    policy action([:mark_materialised, :reassign_venue]) do
       forbid_if always()
     end
   end

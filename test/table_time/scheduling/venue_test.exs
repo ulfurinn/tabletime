@@ -61,6 +61,22 @@ defmodule TableTime.Scheduling.VenueTest do
       assert id == ctx.keeper.id
     end
 
+    test "moves series and their nights too", ctx do
+      series = series_fixture(ctx.guild, ctx.host, %{venue_id: ctx.duplicate.id})
+
+      assert :ok =
+               Scheduling.merge_venue(ctx.duplicate, ctx.keeper.id,
+                 actor: ctx.moderator,
+                 tenant: ctx.guild
+               )
+
+      assert Scheduling.get_series!(series.id, tenant: ctx.guild, authorize?: false).venue_id ==
+               ctx.keeper.id
+
+      for night <- Scheduling.list_series_nights!(series.id, tenant: ctx.guild, authorize?: false),
+          do: assert(night.venue_id == ctx.keeper.id)
+    end
+
     test "refuses a venue from another guild", ctx do
       foreign = venue_fixture(guild_fixture())
 

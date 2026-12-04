@@ -1,14 +1,14 @@
 defmodule TableTime.Scheduling.Changes.MergeVenue do
   @moduledoc """
-  Before a venue is destroyed by `merge`, moves all its sessions to the venue
-  given in `into_id`, in the same guild, with one bulk update.
+  Before a venue is destroyed by `merge`, moves all its series and sessions
+  to the venue given in `into_id`, in the same guild, with bulk updates.
   """
 
   use Ash.Resource.Change
 
   require Ash.Query
 
-  alias TableTime.Scheduling.{Session, Venue}
+  alias TableTime.Scheduling.{Series, Session, Venue}
 
   @impl true
   def change(changeset, _opts, _context) do
@@ -28,6 +28,14 @@ defmodule TableTime.Scheduling.Changes.MergeVenue do
 
         true ->
           venue_id = changeset.data.id
+
+          Series
+          |> Ash.Query.filter(venue_id == ^venue_id)
+          |> Ash.bulk_update!(
+            :reassign_venue,
+            %{venue_id: into_id},
+            opts ++ [strategy: [:atomic, :stream]]
+          )
 
           Session
           |> Ash.Query.filter(venue_id == ^venue_id)
