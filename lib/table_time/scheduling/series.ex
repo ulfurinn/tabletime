@@ -124,14 +124,18 @@ defmodule TableTime.Scheduling.Series do
     end
 
     update :update do
+      description "Changes the series, and its nights from `from` on (today by default)."
       primary? true
       require_atomic? false
       accept @fields
+
+      argument :from, :date
 
       validate attribute_in(:status, [:active, :paused]),
         message: "an ended series can't be changed"
 
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
+      change Changes.PropagateToOccurrences
     end
 
     update :pause do

@@ -230,9 +230,37 @@ defmodule TableTime.Scheduling.Session do
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
       change Changes.SetTimesFromLocal
       validate Validations.SessionTimes
+      change Changes.DetachOccurrence
       change Changes.FlagLateChange
       change {Changes.BumpCalendarVersion, when_shown?: true}
       change Changes.BumpSyncVersion
+    end
+
+    # `update` for edits to a whole series: the same, except that the night
+    # stays attached and its host can change. Keep the two in step.
+    update :update_from_series do
+      description "Applies a series edit to one of its nights; see `Series.Propagation`."
+      require_atomic? false
+      accept [:title, :description, :capacity, :planned_games, :timezone, :host_id]
+
+      argument :venue_id, :uuid
+      argument :starts_at_local, :naive_datetime
+      argument :ends_at_local, :naive_datetime
+
+      validate attribute_equals(:status, :scheduled),
+        message: "only scheduled sessions can be changed"
+
+      change manage_relationship(:venue_id, :venue, type: :append_and_remove)
+      validate {TableTime.Validations.TimeZone, attribute: :timezone}
+      change Changes.SetTimesFromLocal
+      validate Validations.SessionTimes
+      change Changes.FlagLateChange
+      change {Changes.BumpCalendarVersion, when_shown?: true}
+      change Changes.BumpSyncVersion
+    end
+
+    destroy :remove_occurrence do
+      description "Removes a series' night that nobody will miss; see `Series.Propagation.empty?/1`."
     end
 
     update :claim_host do
@@ -348,6 +376,8 @@ defmodule TableTime.Scheduling.Session do
 
     policy action([
              :create_occurrence,
+             :update_from_series,
+             :remove_occurrence,
              :complete,
              :reassign_venue,
              :touch_calendar,
