@@ -11,6 +11,9 @@ config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
 config :ash_oban, pro?: false
 
+# How many days ahead the nights of a series are booked.
+config :table_time, TableTime.Scheduling.Series, horizon_days: 56
+
 config :table_time, Oban,
   engine: Oban.Engines.Basic,
   notifier: Oban.Notifiers.Postgres,

@@ -14,9 +14,12 @@ defmodule TableTime.Scheduling.Series do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Ash.Notifier.PubSub],
-    extensions: [AshStateMachine]
+    extensions: [AshStateMachine, AshOban]
 
   alias TableTime.Scheduling.Changes
+  alias TableTime.Scheduling.Series.Materialise
+
+  @horizon_days Application.compile_env!(:table_time, [__MODULE__, :horizon_days])
 
   @fields [
     :title,
@@ -56,8 +59,59 @@ defmodule TableTime.Scheduling.Series do
     end
   end
 
+  # See `TableTime.Scheduling.Session` for how AshOban triggers work. This one
+  # books the nights that come into range as days go by.
+  oban do
+    use_tenant_from_record? true
+
+    triggers do
+      trigger :materialise do
+        action :materialise
+        read_action :for_triggers
+        queue :default
+        scheduler_queue :default
+        scheduler_cron "17 3 * * *"
+        worker_module_name __MODULE__.Materialise.Worker
+        scheduler_module_name __MODULE__.Materialise.Scheduler
+
+        where expr(
+                status == :active and
+                  (is_nil(materialised_through) or
+                     materialised_through < date_add(today(), ^@horizon_days, :day))
+              )
+      end
+    end
+  end
+
   actions do
     defaults [:read]
+
+    read :for_triggers do
+      description "Series of every guild, for AshOban's schedulers."
+      multitenancy :allow_global
+      pagination keyset?: true, required?: false
+    end
+
+    action :materialise do
+      argument :primary_key, :map, allow_nil?: false
+
+      run fn input, _context ->
+        with {:ok, series} <-
+               Ash.get(__MODULE__, input.arguments.primary_key["id"],
+                 tenant: input.tenant,
+                 authorize?: false
+               ),
+             {:ok, _} <- Materialise.run(series, input.tenant) do
+          :ok
+        end
+      end
+    end
+
+    update :mark_materialised do
+      description "Records how far ahead nights have been booked."
+      argument :through, :date, allow_nil?: false
+      change set_attribute(:materialised_through, arg(:through))
+    end
 
     create :create do
       primary? true
@@ -66,6 +120,7 @@ defmodule TableTime.Scheduling.Series do
       change relate_actor(:owner)
       change Changes.DefaultTimezone
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
+      change Changes.MaterialiseOccurrences
     end
 
     update :update do
@@ -84,7 +139,9 @@ defmodule TableTime.Scheduling.Series do
     end
 
     update :resume do
+      require_atomic? false
       change transition_state(:active)
+      change Changes.MaterialiseOccurrences
     end
 
     update :end_series do
@@ -104,6 +161,10 @@ defmodule TableTime.Scheduling.Series do
     policy action([:update, :pause, :resume, :end_series]) do
       authorize_if expr(owner_id == ^actor(:id))
       authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
+    end
+
+    policy action([:mark_materialised]) do
+      forbid_if always()
     end
   end
 

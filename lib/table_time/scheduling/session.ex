@@ -181,6 +181,39 @@ defmodule TableTime.Scheduling.Session do
       change run_oban_trigger(:sync_discord)
     end
 
+    create :create_occurrence do
+      description "Books one night of a series; see `Series.Materialise`."
+
+      accept [
+        :title,
+        :description,
+        :capacity,
+        :planned_games,
+        :timezone,
+        :host_id,
+        :series_id,
+        :occurrence_date
+      ]
+
+      argument :venue_id, :uuid, allow_nil?: false
+      argument :starts_at_local, :naive_datetime, allow_nil?: false
+      argument :ends_at_local, :naive_datetime, allow_nil?: false
+
+      # Two runs may book the same night at once. The second one then
+      # changes nothing about the row the first one wrote: the unique
+      # identity turns the insert into a no-op update, and a cancelled night
+      # stays cancelled.
+      upsert? true
+      upsert_identity :unique_occurrence
+      upsert_fields []
+
+      change manage_relationship(:venue_id, :venue, type: :append_and_remove)
+      change Changes.SetTimesFromLocal
+      validate Validations.SessionTimes
+      change Changes.SetAnnouncedBaseline
+      change run_oban_trigger(:sync_discord)
+    end
+
     update :update do
       primary? true
       require_atomic? false
@@ -300,6 +333,7 @@ defmodule TableTime.Scheduling.Session do
     end
 
     policy action([
+             :create_occurrence,
              :complete,
              :reassign_venue,
              :touch_calendar,
@@ -479,7 +513,7 @@ defmodule TableTime.Scheduling.Session do
     end
 
     belongs_to :host, TableTime.Accounts.User do
-      allow_nil? false
+      description "Who hosts the night. One-off sessions always have one; a series' night may be waiting for a volunteer."
       public? true
     end
 
