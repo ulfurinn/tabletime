@@ -130,6 +130,7 @@ defmodule TableTime.Scheduling.Series do
       change Changes.SetDuration
       change Changes.DefaultTimezone
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
+      validate TableTime.Scheduling.Validations.InGuild
       change Changes.MaterialiseOccurrences
     end
 
@@ -151,6 +152,7 @@ defmodule TableTime.Scheduling.Series do
         message: "an ended series can't be changed"
 
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
+      validate TableTime.Scheduling.Validations.InGuild
       change Changes.PropagateToOccurrences
     end
 

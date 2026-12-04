@@ -23,6 +23,34 @@ defmodule TableTime.Scheduling.SeriesTest do
       assert series.recurrence.frequency == :weekly
     end
 
+    test "refuses another server's venue or a host who isn't a member", ctx do
+      other = guild_fixture()
+      foreign_venue = venue_fixture(other)
+      outsider = member_fixture(other)
+      opts = [actor: ctx.owner, tenant: ctx.guild]
+      later = Date.add(Date.utc_today(), 365)
+
+      assert {:error, %Ash.Error.Invalid{}} =
+               Scheduling.create_series(
+                 series_attrs(ctx.guild, %{venue_id: foreign_venue.id, starts_on: later}),
+                 opts
+               )
+
+      assert {:error, %Ash.Error.Invalid{}} =
+               Scheduling.create_series(
+                 series_attrs(ctx.guild, %{default_host_id: outsider.id}),
+                 opts
+               )
+
+      series = Scheduling.create_series!(series_attrs(ctx.guild, %{starts_on: later}), opts)
+
+      assert {:error, %Ash.Error.Invalid{}} =
+               Scheduling.update_series(series, %{default_host_id: outsider.id}, opts)
+
+      member = member_fixture(ctx.guild)
+      assert {:ok, _} = Scheduling.update_series(series, %{default_host_id: member.id}, opts)
+    end
+
     test "refuses an end before the start", ctx do
       attrs =
         series_attrs(ctx.guild, %{
