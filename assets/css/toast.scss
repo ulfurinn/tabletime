@@ -1,0 +1,10 @@
+// Toast notifications. Left unlayered, like the library's own stylesheet,
+// so the app's layers can't override it.
+@use "../../deps/toast/assets/css/toast";
+
+// Hold the connection toast back for a second, so brief blips go unnoticed:
+// it slides in only if the outage outlasts the delay.
+.live-toast-group .toast-connection {
+  animation-delay: 1s;
+  animation-fill-mode: backwards;
+}

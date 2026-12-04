@@ -93,35 +93,14 @@ defmodule TableTimeWeb.Layouts do
       theme="system"
       flash_keys={~w(info error)}
       flash_durations={%{info: 6000}}
+      connection_toasts
+      client_error_title={gettext("Reconnecting…")}
+      client_error_message={gettext("The connection was lost.")}
+      server_error_title={gettext("Recovering…")}
+      server_error_message={gettext("Something went wrong. Hang on while the page recovers.")}
     />
-    <.connection_status />
     """
   end
 
   defp display_name(user), do: user.global_name || user.username
-
-  @doc """
-  A small, muted notice shown while the LiveView is reconnecting.
-
-  LiveView puts `phx-client-error` (connection lost) or `phx-server-error`
-  (the view crashed and is rejoining) on its container; the stylesheet shows
-  the matching notice only if that lasts past a short grace period, so brief
-  blips go unnoticed.
-
-  ## Examples
-
-      <.connection_status />
-  """
-  def connection_status(assigns) do
-    ~H"""
-    <div class="connection-status client-error" role="status">
-      <span class="spinner" aria-hidden="true"></span>
-      {gettext("Reconnecting…")}
-    </div>
-    <div class="connection-status server-error" role="status">
-      <span class="spinner" aria-hidden="true"></span>
-      {gettext("Recovering…")}
-    </div>
-    """
-  end
 end

@@ -2,5 +2,4 @@
 @use "base";
 @use "components";
 @use "utils";
-// Toast notifications. Left unlayered so the app's layers can't override it.
-@use "../../deps/toast/assets/css/toast";
+@use "toast";
