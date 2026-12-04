@@ -21,6 +21,7 @@ defmodule TableTimeWeb.VenueLiveTest do
     |> render_submit()
 
     assert has_element?(view, "#venues", "Kim's place")
+    assert has_element?(view, "#flash-info", "Venue added.")
 
     assert Enum.any?(
              Scheduling.list_venues!(tenant: guild, authorize?: false),

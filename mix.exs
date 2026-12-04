@@ -42,6 +42,7 @@ defmodule TableTime.MixProject do
   defp deps do
     [
       {:tz, "~> 0.28.4"},
+      {:toast, "~> 0.4.0"},
       {:simple_sat, "~> 0.1"},
       # Pinned to master: the last release (0.10) predates Elixir 1.20 and
       # `Nostrum.Bot`. Only the gateway is used; REST goes through Req.

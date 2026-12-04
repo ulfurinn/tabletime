@@ -87,7 +87,13 @@ defmodule TableTimeWeb.Layouts do
       {render_slot(@inner_block)}
     </main>
 
-    <.flash_group flash={@flash} />
+    <Toast.toast_group
+      flash={@flash}
+      position="top-right"
+      theme="system"
+      flash_keys={~w(info error)}
+      flash_durations={%{info: 6000}}
+    />
     <.connection_status />
     """
   end
@@ -115,25 +121,6 @@ defmodule TableTimeWeb.Layouts do
     <div class="connection-status server-error" role="status">
       <span class="spinner" aria-hidden="true"></span>
       {gettext("Recovering…")}
-    </div>
-    """
-  end
-
-  @doc """
-  Shows the flash group with standard titles and content.
-
-  ## Examples
-
-      <.flash_group flash={@flash} />
-  """
-  attr :flash, :map, required: true, doc: "the map of flash messages"
-  attr :id, :string, default: "flash-group", doc: "the optional id of flash container"
-
-  def flash_group(assigns) do
-    ~H"""
-    <div id={@id} class="flash-group" aria-live="polite">
-      <.flash kind={:info} flash={@flash} />
-      <.flash kind={:error} flash={@flash} />
     </div>
     """
   end
