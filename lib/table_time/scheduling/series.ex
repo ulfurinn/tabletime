@@ -95,14 +95,25 @@ defmodule TableTime.Scheduling.Series do
     action :materialise do
       argument :primary_key, :map, allow_nil?: false
 
+      # Locks the series row until done, so that an edit saved meanwhile waits
+      # instead of the job booking nights on the old rule.
+      transaction? true
+
       run fn input, _context ->
-        with {:ok, series} <-
-               Ash.get(__MODULE__, input.arguments.primary_key["id"],
-                 tenant: input.tenant,
-                 authorize?: false
-               ),
-             {:ok, _} <- Materialise.run(series, input.tenant) do
-          :ok
+        query =
+          __MODULE__
+          |> Ash.Query.do_filter(id: input.arguments.primary_key["id"])
+          |> Ash.Query.lock(:for_update)
+
+        case Ash.read_one(query, tenant: input.tenant, authorize?: false) do
+          {:ok, nil} ->
+            :ok
+
+          {:ok, series} ->
+            with {:ok, _} <- Materialise.run(series, input.tenant), do: :ok
+
+          error ->
+            error
         end
       end
     end
