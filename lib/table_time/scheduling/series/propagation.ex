@@ -10,7 +10,9 @@ defmodule TableTime.Scheduling.Series.Propagation do
     * a date of the rule with no night yet gets one.
 
   Nights changed on their own (`detached?`), cancelled or already started are
-  never touched, and their dates are never booked again.
+  never touched, and their dates are never booked again. Nights dated before
+  the series' `starts_on` were booked under an earlier rule (one changed from
+  a later date on): they keep their date and only take the other changes.
   """
 
   require Ash.Query
@@ -23,17 +25,21 @@ defmodule TableTime.Scheduling.Series.Propagation do
 
   @doc """
   What to do with `occurrences` (a series' nights from some date on) for a
-  rule whose dates are now `rule_dates`.
+  rule whose dates are now `rule_dates`. Nights before `starts_on` are kept
+  whatever their date.
   """
-  @spec plan([Date.t()], [Session.t()], DateTime.t()) :: plan()
-  def plan(rule_dates, occurrences, now) do
+  @spec plan([Date.t()], [Session.t()], DateTime.t(), Date.t() | nil) :: plan()
+  def plan(rule_dates, occurrences, now, starts_on \\ nil) do
     taken = MapSet.new(occurrences, & &1.occurrence_date)
     wanted = MapSet.new(rule_dates)
 
     {keep, drop} =
       occurrences
       |> Enum.filter(&open?(&1, now))
-      |> Enum.split_with(&MapSet.member?(wanted, &1.occurrence_date))
+      |> Enum.split_with(
+        &(MapSet.member?(wanted, &1.occurrence_date) or
+            (starts_on != nil and Date.before?(&1.occurrence_date, starts_on)))
+      )
 
     %{keep: keep, drop: drop, add: Enum.reject(rule_dates, &MapSet.member?(taken, &1))}
   end
@@ -153,7 +159,7 @@ defmodule TableTime.Scheduling.Series.Propagation do
       |> Ash.Query.load([:participants, :interests])
       |> Ash.read!(tenant: guild, authorize?: false)
 
-    plan = plan(rule_dates, occurrences, DateTime.utc_now())
+    plan = plan(rule_dates, occurrences, DateTime.utc_now(), series_after.starts_on)
     keep = for session <- plan.keep, do: {session, params(series_before, series_after, session)}
     %{plan | keep: keep}
   end

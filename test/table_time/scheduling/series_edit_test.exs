@@ -174,6 +174,23 @@ defmodule TableTime.Scheduling.SeriesEditTest do
     assert dates.() == before
   end
 
+  test "a later edit keeps the nights booked before an earlier rule change's start", ctx do
+    [first, second, third | _] = nights(ctx)
+    Scheduling.join_session!(second.id, actor: member_fixture(ctx.guild), tenant: ctx.guild)
+
+    weekday = weekday_after(ctx.series.recurrence.weekday)
+    rule = %{frequency: :weekly, interval: 1, weekday: weekday}
+    series = edit(ctx, %{recurrence: rule}, from: third.occurrence_date)
+
+    Scheduling.update_series!(series, %{title: "Renamed"}, actor: ctx.owner, tenant: ctx.guild)
+
+    nights = by_date(ctx)
+    assert nights[first.occurrence_date].title == "Renamed"
+    assert nights[first.occurrence_date].status == :scheduled
+    assert nights[second.occurrence_date].title == "Renamed"
+    assert nights[second.occurrence_date].status == :scheduled
+  end
+
   test "an ended series can't be edited", ctx do
     Scheduling.end_series!(ctx.series, actor: ctx.owner, tenant: ctx.guild)
 
