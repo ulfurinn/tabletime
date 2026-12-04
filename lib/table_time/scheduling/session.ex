@@ -96,6 +96,27 @@ defmodule TableTime.Scheduling.Session do
         where expr(status == :scheduled and not is_nil(discord_event_id))
       end
 
+      # Asks the channel for a host a few days before a series' night that
+      # has none; once.
+      trigger :nudge do
+        action :nudge
+        read_action :for_triggers
+        queue :discord
+        scheduler_queue :discord
+        scheduler_cron "*/15 * * * *"
+        max_attempts 5
+        worker_module_name __MODULE__.Nudge.Worker
+        scheduler_module_name __MODULE__.Nudge.Scheduler
+
+        where expr(
+                status == :scheduled and not is_nil(series_id) and series.status == :active and
+                  is_nil(host_id) and is_nil(nudged_at) and starts_at > now() and
+                  starts_at < datetime_add(now(), guild.nudge_days_before, :day) and
+                  inserted_at < ago(24, :hour) and guild.active? and
+                  not is_nil(guild.booking_channel_id)
+              )
+      end
+
       trigger :complete do
         action :complete
         read_action :for_triggers
@@ -136,6 +157,16 @@ defmodule TableTime.Scheduling.Session do
       run fn input, _context ->
         input.arguments.primary_key["id"]
         |> TableTime.Discord.InterestSync.run(input.tenant)
+        |> TableTime.Discord.JobResult.to_action()
+      end
+    end
+
+    action :nudge do
+      argument :primary_key, :map, allow_nil?: false
+
+      run fn input, _context ->
+        input.arguments.primary_key["id"]
+        |> TableTime.Discord.Nudge.run(input.tenant)
         |> TableTime.Discord.JobResult.to_action()
       end
     end
@@ -319,6 +350,11 @@ defmodule TableTime.Scheduling.Session do
       ]
     end
 
+    update :mark_nudged do
+      description "Records that the channel was asked to find a host."
+      change set_attribute(:nudged_at, &DateTime.utc_now/0)
+    end
+
     update :mark_synced do
       description "Records that Discord shows the session as it was at `version`."
       argument :version, :integer, allow_nil?: false
@@ -379,6 +415,7 @@ defmodule TableTime.Scheduling.Session do
              :create_occurrence,
              :update_from_series,
              :remove_occurrence,
+             :mark_nudged,
              :complete,
              :reassign_venue,
              :touch_calendar,

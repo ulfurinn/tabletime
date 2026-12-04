@@ -37,6 +37,44 @@ defmodule TableTime.Discord.Payloads do
     }
   end
 
+  @doc """
+  Asks the channel for a host for a night nobody hosts, with the night's
+  buttons. A reply to the night's message when it has one.
+  """
+  @spec nudge_message(map(), map()) :: map()
+  def nudge_message(session, guild) do
+    going =
+      case session.going_count do
+        0 -> "and nobody has joined"
+        n -> "#{n} going"
+      end
+
+    content =
+      "Nobody is hosting [#{in_link(session.title)}](<#{url(session, guild)}>) on " <>
+        "<t:#{DateTime.to_unix(session.starts_at)}:F> yet, #{going}. Can you host it?"
+
+    message = %{
+      content: truncate(content, 2000),
+      components: components(session),
+      allowed_mentions: %{parse: []}
+    }
+
+    case session.discord_message_id do
+      nil ->
+        message
+
+      id ->
+        Map.put(message, :message_reference, %{
+          message_id: to_string(id),
+          fail_if_not_exists: false
+        })
+    end
+  end
+
+  # Discord has no way to escape brackets in a link's text.
+  defp in_link(text),
+    do: text |> truncate(100) |> String.replace("[", "(") |> String.replace("]", ")")
+
   @doc "The session's page."
   @spec url(map(), map()) :: String.t()
   defdelegate url(session, guild), to: TableTimeWeb.Links, as: :session
