@@ -1,7 +1,7 @@
 defmodule TableTime.Scheduling do
   @moduledoc """
-  Guilds (Discord servers) and everything booked in them: sessions, venues,
-  participants and interest.
+  Guilds (Discord servers) and everything booked in them: sessions, series,
+  venues, participants and interest.
 
   Everything except `Guild` is multitenant on `guild_id`, so every call into
   it needs a `tenant:` (a guild or its id).
@@ -22,11 +22,11 @@ defmodule TableTime.Scheduling do
 
   @doc """
   The PubSub topic a guild's changes are broadcast on: `:sessions` (sessions,
-  participants and interest), `:venues`, or `:feed` (a new link to its
-  calendar feed).
+  participants and interest), `:series`, `:venues`, or `:feed` (a new link to
+  its calendar feed).
   """
-  @spec topic(Ash.ToTenant.t(), :sessions | :venues | :feed) :: String.t()
-  def topic(guild, kind) when kind in [:sessions, :venues, :feed] do
+  @spec topic(Ash.ToTenant.t(), :sessions | :series | :venues | :feed) :: String.t()
+  def topic(guild, kind) when kind in [:sessions, :series, :venues, :feed] do
     "guild:#{Ash.ToTenant.to_tenant(guild, __MODULE__.Session)}:#{kind}"
   end
 
@@ -48,6 +48,16 @@ defmodule TableTime.Scheduling do
       define :update_venue, action: :update
       define :merge_venue, action: :merge, args: [:into_id]
       define :list_venues, action: :read
+    end
+
+    resource TableTime.Scheduling.Series do
+      define :create_series, action: :create
+      define :update_series, action: :update
+      define :get_series, action: :read, get_by: [:id]
+      define :list_series, action: :read, default_options: [query: [sort: [title: :asc]]]
+      define :pause_series, action: :pause
+      define :resume_series, action: :resume
+      define :end_series, action: :end_series
     end
 
     resource TableTime.Scheduling.Session do

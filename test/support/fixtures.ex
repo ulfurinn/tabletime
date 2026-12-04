@@ -73,6 +73,29 @@ defmodule TableTime.Fixtures do
     Date.utc_today() |> Date.add(days) |> NaiveDateTime.new!(Time.new!(hour, 0, 0))
   end
 
+  @doc "Attributes for a weekly series, two days of the week after today."
+  def series_attrs(guild, attrs \\ %{}) do
+    attrs = Map.new(attrs)
+    weekday = Integer.mod(Date.day_of_week(Date.utc_today()) + 1, 7) + 1
+
+    Enum.into(attrs, %{
+      title: "Weekly night",
+      venue_id: Map.get_lazy(attrs, :venue_id, fn -> venue_fixture(guild).id end),
+      recurrence: %{frequency: :weekly, interval: 1, weekday: weekday},
+      start_time: ~T[19:00:00],
+      duration_minutes: 240,
+      starts_on: Date.utc_today()
+    })
+  end
+
+  def series_fixture(guild, owner, attrs \\ %{}) do
+    Scheduling.create_series!(series_attrs(guild, attrs),
+      actor: owner,
+      tenant: guild,
+      authorize?: false
+    )
+  end
+
   def session_fixture(guild, host, attrs \\ %{}) do
     attrs = Map.new(attrs)
     venue_id = Map.get_lazy(attrs, :venue_id, fn -> venue_fixture(guild).id end)

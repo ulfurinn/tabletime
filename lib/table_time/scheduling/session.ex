@@ -38,6 +38,7 @@ defmodule TableTime.Scheduling.Session do
       reference :guild, on_delete: :delete
       reference :venue, on_delete: :restrict
       reference :host, on_delete: :restrict
+      reference :series, on_delete: :nilify
     end
   end
 
@@ -453,9 +454,20 @@ defmodule TableTime.Scheduling.Session do
       public? true
     end
 
-    attribute :series_id, :uuid do
-      description "The recurring series this occurrence belongs to (ULF-58)."
+    attribute :occurrence_date, :date do
+      description "The date of the series' night this is, in the series' time zone."
       public? true
+    end
+
+    attribute :detached?, :boolean do
+      description "Whether this night was changed on its own, so series edits leave it alone."
+      allow_nil? false
+      default false
+      public? true
+    end
+
+    attribute :nudged_at, :utc_datetime do
+      description "When the channel was asked to find a host for this night."
     end
 
     timestamps()
@@ -473,6 +485,11 @@ defmodule TableTime.Scheduling.Session do
 
     belongs_to :venue, TableTime.Scheduling.Venue do
       allow_nil? false
+      public? true
+    end
+
+    belongs_to :series, TableTime.Scheduling.Series do
+      description "The recurring series this night belongs to, if any."
       public? true
     end
 
@@ -518,5 +535,12 @@ defmodule TableTime.Scheduling.Session do
     count :interested_count, :interests do
       public? true
     end
+  end
+
+  # One session per night of a series, whatever its status, so a cancelled
+  # night is never booked again. One-off sessions have no series, and nulls
+  # never clash in a unique index.
+  identities do
+    identity :unique_occurrence, [:series_id, :occurrence_date]
   end
 end
