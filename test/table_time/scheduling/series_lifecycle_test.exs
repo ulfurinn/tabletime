@@ -1,0 +1,68 @@
+defmodule TableTime.Scheduling.SeriesLifecycleTest do
+  use TableTime.DataCase, async: true
+
+  import TableTime.Fixtures
+
+  require Ash.Query
+
+  alias TableTime.Scheduling
+  alias TableTime.Scheduling.{Series, Session}
+
+  setup do
+    guild = guild_fixture()
+    owner = member_fixture(guild)
+    series = series_fixture(guild, owner)
+    %{guild: guild, owner: owner, series: series, opts: [actor: owner, tenant: guild]}
+  end
+
+  defp by_date(ctx) do
+    Session
+    |> Ash.Query.filter(series_id == ^ctx.series.id)
+    |> Ash.read!(tenant: ctx.guild, authorize?: false)
+    |> Map.new(&{&1.occurrence_date, &1})
+  end
+
+  test "pausing cancels nights people joined and removes the empty ones", ctx do
+    [first, second | _] = by_date(ctx) |> Map.values() |> Enum.sort_by(& &1.starts_at, DateTime)
+    Scheduling.join_session!(first.id, actor: member_fixture(ctx.guild), tenant: ctx.guild)
+    Scheduling.update_session!(second, %{title: "Own"}, ctx.opts)
+
+    Scheduling.pause_series!(ctx.series, ctx.opts)
+
+    assert [%{status: :cancelled, occurrence_date: date}] = Map.values(by_date(ctx))
+    assert date == first.occurrence_date
+  end
+
+  test "resuming books the removed nights again, but not the cancelled one", ctx do
+    nights = by_date(ctx)
+    [first | _] = nights |> Map.values() |> Enum.sort_by(& &1.starts_at, DateTime)
+    Scheduling.join_session!(first.id, actor: member_fixture(ctx.guild), tenant: ctx.guild)
+
+    paused = Scheduling.pause_series!(ctx.series, ctx.opts)
+    Scheduling.resume_series!(paused, ctx.opts)
+
+    after_resume = by_date(ctx)
+    assert Map.keys(after_resume) |> Enum.sort(Date) == Map.keys(nights) |> Enum.sort(Date)
+    assert after_resume[first.occurrence_date].status == :cancelled
+
+    assert after_resume
+           |> Map.delete(first.occurrence_date)
+           |> Map.values()
+           |> Enum.all?(&(&1.status == :scheduled))
+  end
+
+  test "ending stops the series for good", ctx do
+    ended = Scheduling.end_series!(ctx.series, ctx.opts)
+
+    assert ended.ends_on == Date.utc_today()
+    assert by_date(ctx) == %{}
+    assert {:error, _} = Scheduling.resume_series(ended, ctx.opts)
+
+    TableTime.Repo.query!("UPDATE series SET materialised_through = NULL WHERE id = $1", [
+      Ecto.UUID.dump!(ctx.series.id)
+    ])
+
+    AshOban.Test.schedule_and_run_triggers({Series, :materialise})
+    assert by_date(ctx) == %{}
+  end
+end

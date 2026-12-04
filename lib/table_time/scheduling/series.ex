@@ -139,7 +139,9 @@ defmodule TableTime.Scheduling.Series do
     end
 
     update :pause do
+      require_atomic? false
       change transition_state(:paused)
+      change Changes.WindDownOccurrences
     end
 
     update :resume do
@@ -149,7 +151,9 @@ defmodule TableTime.Scheduling.Series do
     end
 
     update :end_series do
+      require_atomic? false
       change transition_state(:ended)
+      change {Changes.WindDownOccurrences, end?: true}
     end
   end
 
