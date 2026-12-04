@@ -147,6 +147,24 @@ defmodule TableTimeWeb.SessionLiveTest do
   end
 
   describe "show" do
+    test "a member takes a night nobody hosts", %{conn: conn, guild: guild, user: user} do
+      series = series_fixture(guild, member_fixture(guild))
+
+      [night | _] =
+        Scheduling.list_upcoming_sessions!(tenant: guild, authorize?: false)
+        |> Enum.filter(&(&1.series_id == series.id))
+
+      {:ok, view, _html} = live(conn, ~p"/g/#{guild.id}/sessions/#{night.id}")
+
+      assert has_element?(view, "#session", "needs a host")
+      view |> element("#claim-host") |> render_click()
+
+      assert Scheduling.get_session!(night.id, tenant: guild, authorize?: false).host_id ==
+               user.id
+
+      refute has_element?(view, "#claim-host")
+    end
+
     test "shows details and who's going", %{conn: conn, guild: guild} do
       goer = member_fixture(guild, %{username: "goer"})
 

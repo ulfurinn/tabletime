@@ -60,6 +60,14 @@ defmodule TableTimeWeb.SessionLive.Show do
 
         <Components.participation session={@session} />
 
+        <.button
+          :if={@session.status == :scheduled and is_nil(@session.host_id)}
+          phx-click="claim_host"
+          id="claim-host"
+        >
+          Host this
+        </.button>
+
         <section id="going">
           <h3>Going</h3>
           <p :if={@session.participants == []}>No one yet.</p>
@@ -98,6 +106,18 @@ defmodule TableTimeWeb.SessionLive.Show do
   @impl true
   def handle_event("join", %{"id" => id}, socket), do: socket |> Components.join(id) |> reload()
   def handle_event("leave", %{"id" => id}, socket), do: socket |> Components.leave(id) |> reload()
+
+  def handle_event("claim_host", _params, socket) do
+    %{session: session, current_user: user, current_guild: guild} = socket.assigns
+
+    socket =
+      case Scheduling.claim_host(session, actor: user, tenant: guild) do
+        {:ok, _} -> put_flash(socket, :info, "You're hosting.")
+        {:error, _} -> put_flash(socket, :error, "Someone is hosting it already.")
+      end
+
+    reload(socket)
+  end
 
   def handle_event("cancel", _params, socket),
     do: {:noreply, assign(socket, confirm_cancel?: true)}

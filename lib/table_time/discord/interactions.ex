@@ -32,6 +32,7 @@ defmodule TableTime.Discord.Interactions do
   @components %{
     "join" => Handlers.Participation,
     "leave" => Handlers.Participation,
+    "host" => Handlers.Participation,
     "form" => Handlers.Form,
     "retry" => Handlers.Form,
     "confirm" => Handlers.Form,

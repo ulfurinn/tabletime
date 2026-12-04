@@ -235,6 +235,18 @@ defmodule TableTime.Scheduling.Session do
       change Changes.BumpSyncVersion
     end
 
+    update :claim_host do
+      description "Makes the actor the host of a night nobody hosts yet."
+      require_atomic? false
+
+      # Part of the UPDATE's WHERE: if someone else claimed the night since it
+      # was read, nothing is updated and the action fails as stale.
+      change filter(expr(is_nil(host_id) and status == :scheduled))
+      change relate_actor(:host)
+      change Changes.BumpCalendarVersion
+      change Changes.BumpSyncVersion
+    end
+
     update :cancel do
       require_atomic? false
       change transition_state(:cancelled)
@@ -329,6 +341,8 @@ defmodule TableTime.Scheduling.Session do
 
     policy action([:update, :cancel]) do
       authorize_if expr(host_id == ^actor(:id))
+      # A night nobody hosts is looked after by whoever runs its series.
+      authorize_if expr(is_nil(host_id) and series.owner_id == ^actor(:id))
       authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
     end
 

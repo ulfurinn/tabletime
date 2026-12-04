@@ -31,7 +31,12 @@ defmodule TableTimeWeb.SessionLive.Components do
         <time datetime={DateTime.to_iso8601(@session.starts_at)}>
           {TimeFormat.range(@session, @user)}
         </time>
-        · {@session.venue.name} · hosted by {@session.host.display_name}
+        · {@session.venue.name} ·
+        <%= if @session.host do %>
+          hosted by {@session.host.display_name}
+        <% else %>
+          <span class="needs-host">needs a host</span>
+        <% end %>
       </p>
     </div>
     """

@@ -69,6 +69,7 @@ defmodule TableTime.Scheduling do
       define :list_calendar_sessions, action: :calendar
       define :list_my_calendar_sessions, action: :my_calendar
       define :cancel_session, action: :cancel
+      define :claim_host, action: :claim_host
       define :complete_session, action: :complete
     end
 

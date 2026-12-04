@@ -27,7 +27,7 @@ defmodule TableTime.Discord.Payloads do
     }
   end
 
-  @doc "The session message, with Join and Leave while they make sense."
+  @doc "The session message, with Join, Leave and Host this while they make sense."
   @spec message(map(), map()) :: map()
   def message(session, guild) do
     %{
@@ -82,13 +82,16 @@ defmodule TableTime.Discord.Payloads do
           status_field(session),
           %{name: "When", value: times(session)},
           %{name: "Where", value: truncate(location(session.venue), 1024)},
-          %{name: "Host", value: truncate(session.host.display_name, 1024)},
+          %{name: "Host", value: host(session)},
           games_field(session),
           %{name: "Players", value: counts(session)}
         ]
         |> Enum.reject(&is_nil/1)
     }
   end
+
+  defp host(%{host: nil}), do: "Nobody yet: press Host this"
+  defp host(session), do: truncate(session.host.display_name, 1024)
 
   defp status_field(%{status: :cancelled}), do: %{name: "Status", value: "Cancelled"}
   defp status_field(_session), do: nil
@@ -125,13 +128,17 @@ defmodule TableTime.Discord.Payloads do
          DateTime.compare(session.ends_at, DateTime.utc_now()) == :gt do
       full? = session.capacity != nil and session.going_count >= session.capacity
 
+      host =
+        if session.host_id, do: [], else: [button("host:#{session.id}", "Host this", 1, false)]
+
       [
         %{
           type: 1,
-          components: [
-            button("join:#{session.id}", if(full?, do: "Full", else: "Join"), 3, full?),
-            button("leave:#{session.id}", "Leave", 2, false)
-          ]
+          components:
+            [
+              button("join:#{session.id}", if(full?, do: "Full", else: "Join"), 3, full?),
+              button("leave:#{session.id}", "Leave", 2, false)
+            ] ++ host
         }
       ]
     else
