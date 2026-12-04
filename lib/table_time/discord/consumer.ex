@@ -100,6 +100,11 @@ defmodule TableTime.Discord.Consumer do
 
   def to_plain(_event, _lookup), do: :ignore
 
+  defp command(name, [%{type: 2} = group]) do
+    {path, options} = command(group.name, group.options || [])
+    {[name | path], options}
+  end
+
   defp command(name, [%{type: 1} = subcommand]),
     do: {[name, subcommand.name], subcommand.options || []}
 

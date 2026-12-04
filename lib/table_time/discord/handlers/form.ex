@@ -8,6 +8,7 @@ defmodule TableTime.Discord.Handlers.Form do
 
   alias TableTime.Discord.Booking
   alias TableTime.Discord.Drafts
+  alias TableTime.Discord.Handlers
   alias TableTime.Discord.Payloads
   alias TableTime.Discord.Response
   alias TableTime.Scheduling.LateWarning
@@ -90,6 +91,11 @@ defmodule TableTime.Discord.Handlers.Form do
       {:refused, message} ->
         Response.message(message)
     end
+  end
+
+  defp confirm(%{intent: :end_series} = draft, context) do
+    {_ok_or_refused, message} = Handlers.Series.end_series(draft.series_id, context)
+    Response.update(message)
   end
 
   defp confirm(draft, context) do

@@ -66,6 +66,28 @@ defmodule TableTime.Discord.ConsumerTest do
            }
   end
 
+  test "a subcommand in a group" do
+    data = %Data{
+      name: "tabletime",
+      options: [
+        %Option{
+          name: "series",
+          type: 2,
+          options: [
+            %Option{
+              name: "pause",
+              type: 1,
+              options: [%Option{name: "series", type: 3, value: "x"}]
+            }
+          ]
+        }
+      ]
+    }
+
+    assert {:interaction, %{path: ["tabletime", "series", "pause"], options: %{"series" => "x"}}} =
+             to_plain(interaction(2, data))
+  end
+
   test "a command without subcommands" do
     data = %Data{
       name: "tabletime-setup",

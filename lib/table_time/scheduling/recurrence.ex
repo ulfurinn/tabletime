@@ -58,6 +58,27 @@ defmodule TableTime.Scheduling.Recurrence do
     end
   end
 
+  @weekdays ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday)
+
+  @doc ~S'For people: "Every Tuesday", "Every 2 weeks on Sunday", "Last Friday of the month".'
+  @spec describe(t()) :: String.t()
+  def describe(%{frequency: :weekly, interval: 1, weekday: weekday}),
+    do: "Every #{weekday_name(weekday)}"
+
+  def describe(%{frequency: :weekly, interval: interval, weekday: weekday}),
+    do: "Every #{interval} weeks on #{weekday_name(weekday)}"
+
+  def describe(%{frequency: :monthly_nth_weekday, nth: nth, weekday: weekday}),
+    do: "#{ordinal(nth)} #{weekday_name(weekday)} of the month"
+
+  defp weekday_name(weekday), do: Enum.at(@weekdays, weekday - 1)
+
+  defp ordinal(-1), do: "Last"
+  defp ordinal(1), do: "1st"
+  defp ordinal(2), do: "2nd"
+  defp ordinal(3), do: "3rd"
+  defp ordinal(n), do: "#{n}th"
+
   @doc """
   The nights of `rule` from `from` to `until`, both included and in order,
   for a series that starts on `starts_on`. Weekly nights count from the first

@@ -14,10 +14,21 @@ defmodule TableTime.Discord.Commands do
   alias TableTime.Discord.API
   alias TableTime.Discord.Permissions
 
-  @type intent :: :setup | :book | :edit | :cancel | :list_sessions | :calendar
+  @type intent ::
+          :setup
+          | :book
+          | :edit
+          | :cancel
+          | :list_sessions
+          | :calendar
+          | :list_series
+          | :pause_series
+          | :resume_series
+          | :end_series
 
   # Discord's codes.
   @subcommand 1
+  @subcommand_group 2
   @string 3
   @channel 7
   @text_channel 0
@@ -42,14 +53,14 @@ defmodule TableTime.Discord.Commands do
   @doc "The intent of a command's path, e.g. `[\"tabletime\", \"book\"]`."
   @spec resolve([String.t()]) :: {:ok, intent()} | :error
   def resolve(path) do
-    Enum.find_value(tree(), :error, fn
-      %{name: name, subcommands: subcommands} ->
-        Enum.find_value(subcommands, &(path == [name, &1.name] && {:ok, &1.intent}))
-
-      %{name: name, intent: intent} ->
-        path == [name] && {:ok, intent}
-    end)
+    Enum.find_value(tree(), :error, &find(&1, path))
   end
+
+  defp find(%{name: name, subcommands: subcommands}, [name | rest]),
+    do: Enum.find_value(subcommands, &find(&1, rest))
+
+  defp find(%{name: name, intent: intent}, [name]), do: {:ok, intent}
+  defp find(_command, _path), do: nil
 
   @doc """
   Registers the commands: `:global`, or in each of `guild_ids`, where changes
@@ -126,6 +137,36 @@ defmodule TableTime.Discord.Commands do
             intent: :calendar,
             description: "Get sessions in your calendar app",
             options: []
+          },
+          %{
+            name: "series",
+            description: "Recurring nights",
+            subcommands: [
+              %{
+                name: "list",
+                intent: :list_series,
+                description: "List the recurring nights",
+                options: []
+              },
+              %{
+                name: "pause",
+                intent: :pause_series,
+                description: "Pause a series; its upcoming nights are cancelled",
+                options: [series_option()]
+              },
+              %{
+                name: "resume",
+                intent: :resume_series,
+                description: "Book a paused series' nights again",
+                options: [series_option()]
+              },
+              %{
+                name: "end",
+                intent: :end_series,
+                description: "End a series for good",
+                options: [series_option()]
+              }
+            ]
           }
         ]
       },
@@ -165,11 +206,25 @@ defmodule TableTime.Discord.Commands do
     }
   end
 
-  defp options(%{subcommands: subcommands}) do
-    for subcommand <- subcommands do
-      subcommand |> Map.take([:name, :description, :options]) |> Map.put(:type, @subcommand)
-    end
+  defp series_option do
+    %{
+      name: "series",
+      description: "The series",
+      type: @string,
+      required: true,
+      autocomplete: true
+    }
   end
 
+  defp options(%{subcommands: subcommands}), do: Enum.map(subcommands, &subcommand/1)
   defp options(%{options: options}), do: options
+
+  defp subcommand(%{subcommands: _} = group) do
+    group
+    |> Map.take([:name, :description])
+    |> Map.merge(%{type: @subcommand_group, options: options(group)})
+  end
+
+  defp subcommand(subcommand),
+    do: subcommand |> Map.take([:name, :description, :options]) |> Map.put(:type, @subcommand)
 end

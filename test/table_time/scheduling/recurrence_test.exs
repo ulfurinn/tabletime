@@ -59,6 +59,28 @@ defmodule TableTime.Scheduling.RecurrenceTest do
     end
   end
 
+  describe "describe/1" do
+    test "weekly" do
+      assert Recurrence.describe(%Recurrence{frequency: :weekly, interval: 1, weekday: 2}) ==
+               "Every Tuesday"
+    end
+
+    test "every few weeks" do
+      assert Recurrence.describe(%Recurrence{frequency: :weekly, interval: 2, weekday: 7}) ==
+               "Every 2 weeks on Sunday"
+    end
+
+    test "monthly" do
+      rule = %Recurrence{frequency: :monthly_nth_weekday, interval: 1, weekday: 3, nth: 2}
+      assert Recurrence.describe(rule) == "2nd Wednesday of the month"
+    end
+
+    test "monthly on the last one" do
+      rule = %Recurrence{frequency: :monthly_nth_weekday, interval: 1, weekday: 5, nth: -1}
+      assert Recurrence.describe(rule) == "Last Friday of the month"
+    end
+  end
+
   describe "validation" do
     test "a monthly rule needs nth" do
       changeset =

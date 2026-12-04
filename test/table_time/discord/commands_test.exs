@@ -12,7 +12,26 @@ defmodule TableTime.Discord.CommandsTest do
     assert Enum.map(Commands.definitions(), & &1.name) == ["tabletime", "tabletime-setup"]
 
     assert Enum.map(command("tabletime").options, &{&1.type, &1.name}) ==
-             [{1, "book"}, {1, "edit"}, {1, "cancel"}, {1, "sessions"}, {1, "calendar"}]
+             [
+               {1, "book"},
+               {1, "edit"},
+               {1, "cancel"},
+               {1, "sessions"},
+               {1, "calendar"},
+               {2, "series"}
+             ]
+  end
+
+  test "series is a group of subcommands" do
+    group = Enum.find(command("tabletime").options, &(&1.name == "series"))
+
+    assert Enum.map(group.options, &{&1.type, &1.name}) ==
+             [{1, "list"}, {1, "pause"}, {1, "resume"}, {1, "end"}]
+
+    for name <- ["pause", "resume", "end"] do
+      subcommand = Enum.find(group.options, &(&1.name == name))
+      assert [%{name: "series", type: 3, required: true, autocomplete: true}] = subcommand.options
+    end
   end
 
   test "setup is only for Manage Server, and everything only for servers" do
@@ -38,6 +57,11 @@ defmodule TableTime.Discord.CommandsTest do
     assert Commands.resolve(["tabletime", "cancel"]) == {:ok, :cancel}
     assert Commands.resolve(["tabletime", "sessions"]) == {:ok, :list_sessions}
     assert Commands.resolve(["tabletime", "calendar"]) == {:ok, :calendar}
+    assert Commands.resolve(["tabletime", "series", "list"]) == {:ok, :list_series}
+    assert Commands.resolve(["tabletime", "series", "pause"]) == {:ok, :pause_series}
+    assert Commands.resolve(["tabletime", "series", "resume"]) == {:ok, :resume_series}
+    assert Commands.resolve(["tabletime", "series", "end"]) == {:ok, :end_series}
+    assert Commands.resolve(["tabletime", "series"]) == :error
     assert Commands.resolve(["tabletime-setup"]) == {:ok, :setup}
     assert Commands.resolve(["tabletime", "nope"]) == :error
   end

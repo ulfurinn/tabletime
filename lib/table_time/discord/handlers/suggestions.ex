@@ -1,9 +1,10 @@
 defmodule TableTime.Discord.Handlers.Suggestions do
-  @moduledoc "Autocomplete for the venue and session options."
+  @moduledoc "Autocomplete for the venue, session and series options."
 
   alias TableTime.Discord.Payloads
   alias TableTime.Discord.Response
   alias TableTime.Scheduling
+  alias TableTime.Scheduling.Recurrence
 
   @max 25
 
@@ -12,6 +13,9 @@ defmodule TableTime.Discord.Handlers.Suggestions do
 
   def handle(%{focused: {"session", typed}}, context),
     do: Response.choices(sessions(String.downcase(typed || ""), context))
+
+  def handle(%{focused: {"series", typed}}, context),
+    do: Response.choices(series(String.downcase(typed || ""), context))
 
   def handle(_interaction, _context), do: Response.choices([])
 
@@ -43,6 +47,19 @@ defmodule TableTime.Discord.Handlers.Suggestions do
     |> Stream.filter(&Ash.can?({&1, :update}, actor, tenant: guild))
     |> Enum.take(@max)
     |> Enum.map(&{"#{TableTimeWeb.TimeFormat.range(&1, nil)} · #{&1.title}", &1.id})
+  end
+
+  defp series(wanted, %{guild: guild, actor: actor} = context) do
+    context
+    |> opts()
+    |> Scheduling.list_series!()
+    |> Stream.filter(&(&1.status != :ended))
+    |> Stream.filter(&String.contains?(String.downcase(&1.title), wanted))
+    |> Stream.filter(&Ash.can?({&1, :update}, actor, tenant: guild))
+    |> Enum.take(@max)
+    |> Enum.map(
+      &{Payloads.truncate("#{&1.title} · #{Recurrence.describe(&1.recurrence)}", 100), &1.id}
+    )
   end
 
   defp opts(%{guild: guild, actor: actor}), do: [actor: actor, tenant: guild]

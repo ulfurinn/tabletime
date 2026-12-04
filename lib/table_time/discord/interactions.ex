@@ -25,7 +25,11 @@ defmodule TableTime.Discord.Interactions do
     edit: Handlers.Edit,
     cancel: Handlers.Cancel,
     list_sessions: Handlers.Sessions,
-    calendar: Handlers.Calendar
+    calendar: Handlers.Calendar,
+    list_series: Handlers.Series,
+    pause_series: Handlers.Series,
+    resume_series: Handlers.Series,
+    end_series: Handlers.Series
   }
 
   # Buttons and forms, by what their custom ID starts with.

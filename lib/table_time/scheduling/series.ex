@@ -289,4 +289,13 @@ defmodule TableTime.Scheduling.Series do
       public? true
     end
   end
+
+  # An aggregate is computed from related records, in the same query.
+  aggregates do
+    first :next_night_at, :sessions, :starts_at do
+      description "When the next scheduled night starts."
+      filter expr(status == :scheduled and starts_at > now())
+      sort starts_at: :asc
+    end
+  end
 end
