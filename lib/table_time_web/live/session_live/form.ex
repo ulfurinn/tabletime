@@ -41,12 +41,14 @@ defmodule TableTimeWeb.SessionLive.Form do
          assign(socket,
            page_title: "Book a session",
            session: nil,
+           edit_series?: false,
            form: to_form(form),
            late?: false
          )}
 
       :edit ->
-        with {:ok, session} <- Scheduling.get_session(params["id"], actor: user, tenant: guild),
+        with {:ok, session} <-
+               Scheduling.get_session(params["id"], actor: user, tenant: guild, load: [:series]),
              true <- Ash.can?({session, :update}, user, tenant: guild) do
           form =
             AshPhoenix.Form.for_update(session, :update,
@@ -61,6 +63,9 @@ defmodule TableTimeWeb.SessionLive.Form do
            assign(socket,
              page_title: "Edit #{session.title}",
              session: session,
+             edit_series?:
+               session.series != nil and session.series.status != :ended and
+                 Ash.can?({session.series, :update}, user, tenant: guild),
              form: to_form(form),
              late?: false
            )}
@@ -127,6 +132,19 @@ defmodule TableTimeWeb.SessionLive.Form do
             options={@timezones}
           />
         </details>
+
+        <p :if={@edit_series?} id="series-note">
+          This changes only this night.
+          <.link
+            navigate={
+              ~p"/g/#{@current_guild.id}/series/#{@session.series_id}/edit?from=#{Date.to_iso8601(@session.occurrence_date)}"
+            }
+            id="edit-series-from"
+          >
+            Edit this and following nights
+          </.link>
+          instead.
+        </p>
 
         <p :if={@late?} class="warning" id="late-warning">{LateWarning.text()}</p>
 

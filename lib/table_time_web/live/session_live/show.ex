@@ -88,6 +88,15 @@ defmodule TableTimeWeb.SessionLive.Show do
           </.button>
         </div>
 
+        <p :if={@edit_series?} id="series-note">
+          One of the nights of <.link navigate={
+            ~p"/g/#{@current_guild.id}/series/#{@session.series_id}"
+          }>a series</.link>.
+          <.link navigate={series_edit_path(@current_guild, @session)} id="edit-series-from">
+            Edit this and following nights
+          </.link>
+        </p>
+
         <div :if={@confirm_cancel?} id="confirm-cancel" class="confirm flow" role="alertdialog">
           <p>Cancel “{@session.title}”? Everyone going will be told.</p>
           <p :if={@late?} class="warning" id="late-warning">
@@ -154,7 +163,7 @@ defmodule TableTimeWeb.SessionLive.Show do
     Scheduling.get_session(id,
       actor: socket.assigns.current_user,
       tenant: socket.assigns.current_guild,
-      load: Components.session_loads() ++ [participants: [user: [:display_name]]]
+      load: Components.session_loads() ++ [:series, participants: [user: [:display_name]]]
     )
   end
 
@@ -167,7 +176,18 @@ defmodule TableTimeWeb.SessionLive.Show do
       can_edit?:
         session.status == :scheduled and
           Ash.can?({session, :update}, user, tenant: guild),
-      late?: Scheduling.within_late_window?(session.starts_at, guild)
+      late?: Scheduling.within_late_window?(session.starts_at, guild),
+      edit_series?: edit_series?(session, user, guild)
     )
   end
+
+  defp edit_series?(%{series: %{status: status} = series}, user, guild)
+       when status != :ended,
+       do: Ash.can?({series, :update}, user, tenant: guild)
+
+  defp edit_series?(_session, _user, _guild), do: false
+
+  defp series_edit_path(guild, session),
+    do:
+      ~p"/g/#{guild.id}/series/#{session.series_id}/edit?from=#{Date.to_iso8601(session.occurrence_date)}"
 end

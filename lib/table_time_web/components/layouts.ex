@@ -66,6 +66,7 @@ defmodule TableTimeWeb.Layouts do
 
         <ul :if={@current_guild} class="guild-nav">
           <li><.link navigate={~p"/g/#{@current_guild.id}"}>{gettext("Sessions")}</.link></li>
+          <li><.link navigate={~p"/g/#{@current_guild.id}/series"}>{gettext("Series")}</.link></li>
           <li><.link navigate={~p"/g/#{@current_guild.id}/venues"}>{gettext("Venues")}</.link></li>
           <li :if={@moderator?}>
             <.link navigate={~p"/g/#{@current_guild.id}/settings"}>{gettext("Settings")}</.link>

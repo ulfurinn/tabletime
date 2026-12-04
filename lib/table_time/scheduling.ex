@@ -66,6 +66,7 @@ defmodule TableTime.Scheduling do
       define :get_session, action: :read, get_by: [:id]
       define :list_sessions, action: :read
       define :list_upcoming_sessions, action: :upcoming
+      define :list_series_nights, action: :upcoming_in_series, args: [:series_id]
       define :list_calendar_sessions, action: :calendar
       define :list_my_calendar_sessions, action: :my_calendar
       define :cancel_session, action: :cancel

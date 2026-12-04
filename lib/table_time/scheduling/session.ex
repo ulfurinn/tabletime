@@ -177,6 +177,13 @@ defmodule TableTime.Scheduling.Session do
       prepare build(sort: [starts_at: :asc])
     end
 
+    read :upcoming_in_series do
+      description "A series' scheduled nights that haven't ended yet, soonest first."
+      argument :series_id, :uuid, allow_nil?: false
+      filter expr(series_id == ^arg(:series_id) and status == :scheduled and ends_at > now())
+      prepare build(sort: [starts_at: :asc])
+    end
+
     read :calendar do
       description "Sessions that belong in the calendar feeds, whatever their status."
       filter expr(in_feeds?)

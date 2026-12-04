@@ -48,6 +48,10 @@ defmodule TableTimeWeb.Router do
       live "/g/:guild_id/sessions/new", SessionLive.Form, :new
       live "/g/:guild_id/sessions/:id", SessionLive.Show
       live "/g/:guild_id/sessions/:id/edit", SessionLive.Form, :edit
+      live "/g/:guild_id/series", SeriesLive.Index
+      live "/g/:guild_id/series/new", SeriesLive.Form, :new
+      live "/g/:guild_id/series/:id", SeriesLive.Show
+      live "/g/:guild_id/series/:id/edit", SeriesLive.Form, :edit
       live "/g/:guild_id/venues", VenueLive.Index
       live "/g/:guild_id/settings", GuildLive.Settings
       live "/me", UserLive.Settings

@@ -117,7 +117,12 @@ defmodule TableTime.Scheduling.Series do
       primary? true
       accept [:starts_on | @fields]
 
+      argument :end_time, :time do
+        description "When each night ends, in `timezone`; sets `duration_minutes`."
+      end
+
       change relate_actor(:owner)
+      change Changes.SetDuration
       change Changes.DefaultTimezone
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
       change Changes.MaterialiseOccurrences
@@ -130,6 +135,12 @@ defmodule TableTime.Scheduling.Series do
       accept @fields
 
       argument :from, :date
+
+      argument :end_time, :time do
+        description "When each night ends, in `timezone`; sets `duration_minutes`."
+      end
+
+      change Changes.SetDuration
 
       validate attribute_in(:status, [:active, :paused]),
         message: "an ended series can't be changed"
