@@ -11,7 +11,7 @@ ARG ELIXIR_VERSION=1.20.5
 # renovate: datasource=github-tags depName=erlang/otp extractVersion=^OTP-(?<version>.*)$
 ARG OTP_VERSION=29.1.3
 # renovate: datasource=docker depName=alpine
-ARG ALPINE_VERSION=3.24.4
+ARG ALPINE_VERSION=3.25.0
 
 ARG BUILDER_IMAGE="hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-alpine-${ALPINE_VERSION}"
 ARG RUNNER_IMAGE="alpine:${ALPINE_VERSION}"
