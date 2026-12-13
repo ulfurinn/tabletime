@@ -12,8 +12,9 @@ defmodule TableTime.Discord.Booking do
 
   alias TableTime.Discord.ErrorText
   alias TableTime.Discord.TimeInput
+  alias TableTime.Discord.VenueInput
   alias TableTime.Scheduling
-  alias TableTime.Scheduling.{Session, Venue}
+  alias TableTime.Scheduling.Session
 
   @type context :: %{:guild => map(), :actor => map(), optional(atom()) => term()}
   @type result ::
@@ -25,8 +26,8 @@ defmodule TableTime.Discord.Booking do
   @spec book(map(), context()) :: result()
   def book(fields, %{guild: guild} = context) do
     with {:ok, params} <- params(fields, guild.default_timezone),
-         {:ok, venue} <- venue(fields["venue"], context) do
-      save(venue, context, fn venue_id ->
+         {:ok, venue} <- VenueInput.resolve(fields["venue"], context) do
+      VenueInput.save(venue, context, fn venue_id ->
         params = Map.put(params, :venue_id, venue_id)
         Scheduling.create_session(params, opts(context))
       end)
@@ -41,9 +42,9 @@ defmodule TableTime.Discord.Booking do
   def edit(session_id, fields, context, opts \\ []) do
     with {:ok, session} <- editable(session_id, context),
          {:ok, params} <- params(fields, session.timezone),
-         {:ok, venue} <- venue(fields["venue"], context),
+         {:ok, venue} <- VenueInput.resolve(fields["venue"], context),
          :ok <- check(session, params, venue, context, opts[:confirmed?] || false) do
-      save(venue, context, fn venue_id ->
+      VenueInput.save(venue, context, fn venue_id ->
         Scheduling.update_session(session, with_venue(params, venue_id), opts(context))
       end)
     end
@@ -53,7 +54,11 @@ defmodule TableTime.Discord.Booking do
   @spec cancel(String.t(), context()) :: result()
   def cancel(session_id, context) do
     with {:ok, session} <- editable(session_id, context) do
-      session |> Scheduling.cancel_session(opts(context)) |> result()
+      case Scheduling.cancel_session(session, opts(context)) do
+        {:ok, session} -> {:ok, session}
+        {:error, %Ash.Error.Forbidden{} = error} -> {:refused, ErrorText.from(error)}
+        {:error, error} -> {:invalid, ErrorText.from(error)}
+      end
     end
   end
 
@@ -125,36 +130,6 @@ defmodule TableTime.Discord.Booking do
     end
   end
 
-  ## Venues
-
-  # `nil` (leave it), `{:existing, id}` or `{:new, name}`.
-  defp venue(nil, _context), do: {:ok, nil}
-
-  defp venue("id:" <> id, context) do
-    with {:ok, _} <- Ash.Type.cast_input(:uuid, id),
-         {:ok, venue} <- Ash.get(Venue, id, opts(context)) do
-      {:ok, {:existing, venue.id}}
-    else
-      _ -> {:invalid, "That venue isn't here. Pick a venue from the list."}
-    end
-  end
-
-  defp venue(text, context) do
-    case blank_to_nil(text) do
-      nil ->
-        {:invalid, "Pick a venue."}
-
-      name ->
-        wanted = String.downcase(name)
-        venues = Scheduling.list_venues!(opts(context))
-
-        case Enum.find(venues, &(String.downcase(&1.name) == wanted)) do
-          nil -> {:ok, {:new, name}}
-          venue -> {:ok, {:existing, venue.id}}
-        end
-    end
-  end
-
   ## Saving
 
   # Builds the change without making it: that's enough to know whether it's
@@ -162,15 +137,13 @@ defmodule TableTime.Discord.Booking do
   defp check(_session, _params, _venue, _context, true), do: :ok
 
   defp check(session, params, venue, context, false) do
-    venue_id =
-      case venue do
-        {:new, _} -> Ash.UUID.generate()
-        {:existing, id} -> id
-        nil -> nil
-      end
-
     changeset =
-      Ash.Changeset.for_update(session, :update, with_venue(params, venue_id), opts(context))
+      Ash.Changeset.for_update(
+        session,
+        :update,
+        with_venue(params, VenueInput.placeholder_id(venue)),
+        opts(context)
+      )
 
     cond do
       not changeset.valid? ->
@@ -183,26 +156,6 @@ defmodule TableTime.Discord.Booking do
         :ok
     end
   end
-
-  # A new venue and the session come together or not at all.
-  defp save({:new, name}, context, fun) do
-    [Venue, Session]
-    |> Ash.transact(fn ->
-      # An error rolls the transaction back.
-      with {:ok, venue} <- Scheduling.create_venue(%{name: name}, opts(context)),
-           {:ok, session} <- fun.(venue.id) do
-        session
-      end
-    end)
-    |> result()
-  end
-
-  defp save({:existing, id}, _context, fun), do: result(fun.(id))
-  defp save(nil, _context, fun), do: result(fun.(nil))
-
-  defp result({:ok, session}), do: {:ok, session}
-  defp result({:error, %Ash.Error.Forbidden{} = error}), do: {:refused, ErrorText.from(error)}
-  defp result({:error, error}), do: {:invalid, ErrorText.from(error)}
 
   defp with_venue(params, nil), do: params
   defp with_venue(params, venue_id), do: Map.put(params, :venue_id, venue_id)
