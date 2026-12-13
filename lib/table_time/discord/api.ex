@@ -53,6 +53,14 @@ defmodule TableTime.Discord.API do
   def update_event(guild_id, event_id, event),
     do: request(:patch, "/guilds/#{guild_id}/scheduled-events/#{event_id}", bot(), json: event)
 
+  @spec get_event(integer(), integer()) :: result()
+  def get_event(guild_id, event_id),
+    do: get("/guilds/#{guild_id}/scheduled-events/#{event_id}", bot())
+
+  @doc "The server's scheduled events that haven't ended."
+  @spec list_events(integer()) :: {:ok, [map()]} | {:error, Error.t()}
+  def list_events(guild_id), do: get("/guilds/#{guild_id}/scheduled-events", bot())
+
   @doc "Everyone interested in an event, as `user` and, if they're in the guild, `member`."
   @spec event_users(integer(), integer()) :: {:ok, [map()]} | {:error, Error.t()}
   def event_users(guild_id, event_id),
@@ -64,6 +72,10 @@ defmodule TableTime.Discord.API do
   @spec update_message(integer(), integer(), map()) :: result()
   def update_message(channel_id, message_id, message),
     do: request(:patch, "/channels/#{channel_id}/messages/#{message_id}", bot(), json: message)
+
+  @spec delete_message(integer(), integer()) :: result()
+  def delete_message(channel_id, message_id),
+    do: request(:delete, "/channels/#{channel_id}/messages/#{message_id}", bot(), [])
 
   @doc "Starts the thread on a message. Its ID is the message's."
   @spec start_thread(integer(), integer(), String.t()) :: result()

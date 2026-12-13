@@ -84,4 +84,21 @@ defmodule TableTime.Discord.APITest do
 
     assert {:ok, _} = API.respond(1, "tok", %{type: 4})
   end
+
+  test "an event, the server's events, and deleting a message" do
+    stub_rest(fn
+      :get, ["guilds", "1", "scheduled-events", "2"], _ -> {200, %{"id" => "2"}}
+      :get, ["guilds", "1", "scheduled-events"], _ -> {200, [%{"id" => "2"}]}
+      :delete, ["channels", "3", "messages", "4"], _ -> {204, nil}
+    end)
+
+    assert {:ok, %{"id" => "2"}} = API.get_event(1, 2)
+    assert_received {:discord, :get, ["guilds", "1", "scheduled-events", "2"], _}
+
+    assert {:ok, [%{"id" => "2"}]} = API.list_events(1)
+    assert_received {:discord, :get, ["guilds", "1", "scheduled-events"], _}
+
+    assert {:ok, _} = API.delete_message(3, 4)
+    assert_received {:discord, :delete, ["channels", "3", "messages", "4"], _}
+  end
 end
