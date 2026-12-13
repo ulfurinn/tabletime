@@ -293,4 +293,27 @@ defmodule TableTime.Discord.TwoWaySyncTest do
     assert session.title == "Ours"
     assert session.description == "Bring snacks"
   end
+
+  test "a rename made on Discord is taken even when its move isn't", ctx do
+    session = session_fixture(ctx.guild, ctx.host)
+
+    date_poll_fixture(ctx.guild, ctx.host, session, [
+      Date.add(Date.utc_today(), 8),
+      Date.add(Date.utc_today(), 9)
+    ])
+
+    session = synced(ctx, session)
+
+    edit_on_discord(ctx, session, %{
+      "name" => "Theirs",
+      "scheduled_start_time" => iso(DateTime.add(session.starts_at, 3600)),
+      "scheduled_end_time" => iso(DateTime.add(session.ends_at, 3600))
+    })
+
+    capture_log(fn -> assert :ok = run(ctx, session) end)
+
+    session = reload(ctx, session)
+    assert session.title == "Theirs"
+    assert [%{"name" => "Theirs" <> _}] = event_patches()
+  end
 end

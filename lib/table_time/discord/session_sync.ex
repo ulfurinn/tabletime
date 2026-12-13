@@ -147,6 +147,18 @@ defmodule TableTime.Discord.SessionSync do
           Map.put(params, :venue_id, VenueMatch.find_or_create(guild, location).id)
       end
 
+    # Times are what's refused (while the day is voted on, an end before the
+    # start): the rest is taken without them.
+    [params, Map.drop(params, [:starts_at, :ends_at])]
+    |> Enum.uniq()
+    |> Enum.reject(&(&1 == %{}))
+    |> take_pulled(session, guild)
+  end
+
+  # Ours is sent back for whatever wasn't taken.
+  defp take_pulled([], session, _guild), do: session
+
+  defp take_pulled([params | fallbacks], session, guild) do
     session
     |> Ash.Changeset.for_update(:pull_from_discord, params, tenant: guild, authorize?: false)
     |> Ash.update()
@@ -155,14 +167,13 @@ defmodule TableTime.Discord.SessionSync do
         {:ok, session} = load(session.id, guild)
         session
 
-      # Ours is sent back instead.
       {:error, error} ->
         Logger.warning(
           "Didn't take an edit made on Discord to session #{session.id} of guild " <>
             "#{guild.id}: " <> Exception.message(error)
         )
 
-        session
+        take_pulled(fallbacks, session, guild)
     end
   end
 
