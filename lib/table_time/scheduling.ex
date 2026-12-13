@@ -11,6 +11,13 @@ defmodule TableTime.Scheduling do
     otp_app: :table_time
 
   @doc """
+  Today's date in the time zone `tz`. Series and polls deal in local days,
+  which a server running on UTC is a day ahead of or behind for hours on end.
+  """
+  @spec today(String.t()) :: Date.t()
+  def today(tz), do: tz |> DateTime.now!() |> DateTime.to_date()
+
+  @doc """
   Whether a session starting at `starts_at` is inside the guild's
   late-change window right now, so that moving or cancelling it would be a
   late change.

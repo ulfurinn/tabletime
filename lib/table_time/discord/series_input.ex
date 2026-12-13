@@ -162,7 +162,7 @@ defmodule TableTime.Discord.SeriesInput do
 
   defp first(text, tz) do
     case TextFields.blank_to_nil(text) do
-      nil -> {:ok, tz |> DateTime.now!() |> DateTime.to_date()}
+      nil -> {:ok, Scheduling.today(tz)}
       text -> date(text, tz)
     end
   end

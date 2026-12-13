@@ -114,7 +114,7 @@ defmodule TableTime.Discord.Handlers.Series do
     end
   end
 
-  defp today(tz), do: tz |> DateTime.now!() |> DateTime.to_date() |> Date.to_iso8601()
+  defp today(tz), do: tz |> Scheduling.today() |> Date.to_iso8601()
 
   # What the form starts with.
   defp current(series) do
