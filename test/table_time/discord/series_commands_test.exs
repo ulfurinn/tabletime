@@ -153,6 +153,14 @@ defmodule TableTime.Discord.SeriesCommandsTest do
     test "a picked host who's new to Table Time hosts the series", ctx do
       picked = discord_member()
       form = new_command(ctx, %{"host" => picked.discord_id}, %{picked.discord_id => picked})
+
+      # Nobody is added for a form that's never sent.
+      assert {:ok, nil} =
+               Ash.get(TableTime.Accounts.User, %{discord_id: picked.discord_id},
+                 authorize?: false,
+                 error?: false
+               )
+
       submit(ctx, form, @typed)
 
       series = by_title(ctx, "Tuesday games")

@@ -8,7 +8,6 @@ defmodule TableTime.Discord.Handlers.Series do
   alias TableTime.Discord.Drafts
   alias TableTime.Discord.ErrorText
   alias TableTime.Discord.Handlers.Form
-  alias TableTime.Discord.Identity
   alias TableTime.Discord.Handlers.Suggestions
   alias TableTime.Discord.Payloads
   alias TableTime.Discord.Response
@@ -28,10 +27,10 @@ defmodule TableTime.Discord.Handlers.Series do
   def handle(%{path: [_, _, "list"]}, context), do: list(context)
 
   def handle(%{path: [_, _, "new"], options: options} = interaction, context) do
-    case host(options["host"], interaction, context) do
+    case host(options["host"], interaction) do
       {:ok, host} ->
-        fields = options |> Map.take(["venue", "day", "every"]) |> Map.merge(host)
-        Form.open(%{intent: :new_series, fields: fields}, context)
+        fields = Map.take(options, ["venue", "day", "every"])
+        Form.open(%{intent: :new_series, fields: fields, host_member: host}, context)
 
       {:refused, message} ->
         Response.message(message)
@@ -41,16 +40,18 @@ defmodule TableTime.Discord.Handlers.Series do
   def handle(%{path: [_, _, "edit"], options: options} = interaction, context) do
     with {:ok, series} <- SeriesInput.editable(options["series"], context),
          {:ok, from} <- from(series, options["from"], context),
-         {:ok, host} <- host(options["host"], interaction, context) do
+         {:ok, host} <- host(options["host"], interaction) do
       fields =
         series
         |> current()
         |> Form.fitting(:edit_series)
         |> Map.merge(Map.take(options, ["venue", "day", "every"]))
-        |> Map.merge(host)
         |> Map.put("from", from)
 
-      Form.open(%{intent: :edit_series, series_id: series.id, fields: fields}, context)
+      Form.open(
+        %{intent: :edit_series, series_id: series.id, fields: fields, host_member: host},
+        context
+      )
     else
       {:refused, message} -> Response.message(message)
     end
@@ -128,14 +129,15 @@ defmodule TableTime.Discord.Handlers.Series do
     }
   end
 
-  # The member picked comes with the interaction; they may be new to Table
-  # Time. Someone who isn't in the server, or a bot, doesn't.
-  defp host(nil, _interaction, _context), do: {:ok, %{}}
+  # The member picked comes with the interaction. Someone who isn't in the
+  # server, or a bot, doesn't. They may be new to Table Time: they're added
+  # when the form is sent (`Handlers.Form`), not for one that never is.
+  defp host(nil, _interaction), do: {:ok, nil}
 
-  defp host(discord_id, interaction, %{guild: guild}) do
+  defp host(discord_id, interaction) do
     case interaction.users[discord_id] do
       nil -> {:refused, "Pick someone from this server."}
-      member -> {:ok, %{"host" => Identity.actor(guild, member).id}}
+      member -> {:ok, member}
     end
   end
 

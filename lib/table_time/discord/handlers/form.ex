@@ -10,6 +10,7 @@ defmodule TableTime.Discord.Handlers.Form do
   alias TableTime.Discord.Booking
   alias TableTime.Discord.Drafts
   alias TableTime.Discord.Handlers
+  alias TableTime.Discord.Identity
   alias TableTime.Discord.Payloads
   alias TableTime.Discord.Response
   alias TableTime.Discord.SeriesInput
@@ -164,10 +165,17 @@ defmodule TableTime.Discord.Handlers.Form do
     do: Booking.cancel(draft.session_id, context)
 
   defp run(%{intent: :new_series} = draft, context, _confirmed?),
-    do: SeriesInput.create(draft.fields, context)
+    do: SeriesInput.create(with_host(draft, context), context)
 
-  defp run(%{intent: :edit_series} = draft, context, confirmed?),
-    do: SeriesInput.edit(draft.series_id, draft.fields, context, confirmed?: confirmed?)
+  defp run(%{intent: :edit_series} = draft, context, confirmed?) do
+    SeriesInput.edit(draft.series_id, with_host(draft, context), context, confirmed?: confirmed?)
+  end
+
+  # A host picked in the command is added to Table Time once the form is sent.
+  defp with_host(%{host_member: member} = draft, %{guild: guild}) when member != nil,
+    do: Map.put(draft.fields, "host", Identity.actor(guild, member).id)
+
+  defp with_host(draft, _context), do: draft.fields
 
   # Says how the rule and times were understood.
   defp done(%{intent: :new_series}, series, %{guild: guild}) do
