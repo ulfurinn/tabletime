@@ -473,6 +473,18 @@ defmodule TableTime.Discord.HandlersTest do
       assert reload(ctx).ends_at == DateTime.add(ctx.session.ends_at, 86_400 - 3600)
     end
 
+    test "moving a session whose day is voted on is refused in one sentence", ctx do
+      date_poll_fixture(ctx.guild, ctx.host, ctx.session, [
+        Date.add(Date.utc_today(), 5),
+        Date.add(Date.utc_today(), 6)
+      ])
+
+      response = edit_form(ctx, %{"start" => iso(local_in(8, 18))})
+
+      assert text(response) == "Start can't change while the day is being voted on."
+      assert reload(ctx).starts_at == ctx.session.starts_at
+    end
+
     test "a typed mistake says so, and trying again opens the form with it", ctx do
       response = edit_form(ctx, %{"start" => "soon"})
       assert text(response) =~ "I couldn't read that start"

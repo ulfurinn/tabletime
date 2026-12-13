@@ -67,6 +67,26 @@ defmodule TableTime.Scheduling.ParticipationTest do
       assert {:error, %Ash.Error.Invalid{}} = join(ctx, session, member_fixture(ctx.guild))
     end
 
+    test "is refused for a session with no day yet", ctx do
+      session =
+        Scheduling.book_undecided!(
+          %{
+            title: "Vote night",
+            venue_id: venue_fixture(ctx.guild).id,
+            dates: [Date.add(Date.utc_today(), 5), Date.add(Date.utc_today(), 6)],
+            start_time: ~T[19:00:00],
+            end_time: ~T[23:00:00]
+          },
+          actor: ctx.host,
+          tenant: ctx.guild
+        )
+
+      assert {:error, %Ash.Error.Invalid{} = error} =
+               join(ctx, session, member_fixture(ctx.guild))
+
+      assert TableTime.Discord.ErrorText.from(error) == "Session has no day yet."
+    end
+
     test "is refused for a session that's off or over, even to someone going", ctx do
       user = member_fixture(ctx.guild)
 

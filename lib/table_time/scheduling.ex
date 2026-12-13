@@ -62,6 +62,7 @@ defmodule TableTime.Scheduling do
 
     resource TableTime.Scheduling.Session do
       define :create_session, action: :create
+      define :book_undecided, action: :create_undecided
       define :update_session, action: :update
       define :get_session, action: :read, get_by: [:id]
       define :list_sessions, action: :read

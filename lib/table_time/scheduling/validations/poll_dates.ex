@@ -4,8 +4,8 @@ defmodule TableTime.Scheduling.Validations.PollDates do
   different, each starting in the future, and none on a day another night of
   the same series is on. Its deadline must be in the future and no later
   than `latest_deadline/2`: the earliest day's start, and the session's own
-  start, so the poll is over before the session is. That must leave an hour
-  at least.
+  start unless it's tentative, so the poll is over before the session is.
+  That must leave an hour at least.
 
   The session must still be scheduled.
   """
@@ -37,14 +37,14 @@ defmodule TableTime.Scheduling.Validations.PollDates do
   @doc """
   The latest a poll on `session` with `dates` as its days may close, and
   what it is: `:first_day`, or `:session` when the session's current day
-  comes first.
+  comes first. A tentative session's day is only a placeholder.
   """
   @spec latest_deadline(Session.t(), [Date.t(), ...]) :: {DateTime.t(), :first_day | :session}
   def latest_deadline(session, dates) do
     first_day =
       dates |> Enum.map(&elem(OptionTimes.for_date(session, &1), 0)) |> Enum.min(DateTime)
 
-    if DateTime.before?(session.starts_at, first_day),
+    if not session.tentative? and DateTime.before?(session.starts_at, first_day),
       do: {session.starts_at, :session},
       else: {first_day, :first_day}
   end

@@ -220,6 +220,36 @@ defmodule TableTime.Scheduling.Session do
       change run_oban_trigger(:sync_discord)
     end
 
+    create :create_undecided do
+      description """
+      Books a session whose day is still to be voted on. It takes the times of
+      the earliest of `dates` for now, and a poll on all of them is opened in
+      the same transaction.
+      """
+
+      accept [:title, :description, :capacity, :timezone]
+
+      argument :venue_id, :uuid, allow_nil?: false
+      argument :dates, {:array, :date}, allow_nil?: false
+      argument :start_time, :time, allow_nil?: false
+      argument :end_time, :time, allow_nil?: false
+      argument :closes_at, :utc_datetime
+      # Computed from the above; see `Changes.SetTimesFromDates`.
+      argument :starts_at_local, :naive_datetime
+      argument :ends_at_local, :naive_datetime
+
+      change relate_actor(:host)
+      change set_attribute(:tentative?, true)
+      change manage_relationship(:venue_id, :venue, type: :append_and_remove)
+      change Changes.DefaultTimezone
+      validate {TableTime.Validations.TimeZone, attribute: :timezone}
+      change Changes.SetTimesFromDates
+      change Changes.SetTimesFromLocal
+      validate Validations.SessionTimes
+      change Changes.SetAnnouncedBaseline
+      change Changes.OpenPollOnDay
+    end
+
     create :create_occurrence do
       description "Books one night of a series; see `Series.Materialise`."
 
@@ -269,6 +299,7 @@ defmodule TableTime.Scheduling.Session do
       validate {TableTime.Validations.TimeZone, attribute: :timezone}
       change Changes.SetTimesFromLocal
       validate Validations.SessionTimes
+      validate Validations.NotWhileDayPending
       change Changes.DetachOccurrence
       change Changes.FlagLateChange
       change {Changes.BumpCalendarVersion, when_shown?: true}
@@ -601,6 +632,13 @@ defmodule TableTime.Scheduling.Session do
       public? true
     end
 
+    attribute :tentative?, :boolean do
+      description "Whether the session was booked without a day, which a poll is to decide."
+      allow_nil? false
+      default false
+      public? true
+    end
+
     attribute :nudged_at, :utc_datetime do
       description "When the channel was asked to find a host for this night."
     end
@@ -668,14 +706,16 @@ defmodule TableTime.Scheduling.Session do
     calculate :discord_visible?,
               :boolean,
               expr(
-                is_nil(series_id) or not is_nil(discord_event_id) or
-                  not is_nil(discord_message_id) or
-                  earlier_upcoming_siblings_count < guild.series_discord_lookahead
+                (is_nil(series_id) or not is_nil(discord_event_id) or
+                   not is_nil(discord_message_id) or
+                   earlier_upcoming_siblings_count < guild.series_discord_lookahead) and
+                  not tentative?
               ) do
       description """
       Whether the session belongs on Discord: one-off sessions always do, and
       a series' nights once they're among its next few. A night that's been
-      posted stays, so that it keeps up with changes.
+      posted stays, so that it keeps up with changes. A tentative session,
+      whose day isn't known, doesn't.
       """
     end
 

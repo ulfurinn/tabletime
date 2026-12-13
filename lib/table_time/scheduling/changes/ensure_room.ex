@@ -1,7 +1,7 @@
 defmodule TableTime.Scheduling.Changes.EnsureRoom do
   @moduledoc """
   Refuses to join a session that is full, cancelled, completed or already
-  over. There are no waitlists: groups are small.
+  over, or that has no day yet (`tentative?`): its voters join once it has. There are no waitlists: groups are small.
 
   The session row is locked (`SELECT … FOR UPDATE`) inside the action's
   transaction, so two people can't take the last seat at the same time.
@@ -42,6 +42,9 @@ defmodule TableTime.Scheduling.Changes.EnsureRoom do
           field: :session_id,
           message: "session is #{session.status}"
         )
+
+      session.tentative? ->
+        Ash.Changeset.add_error(changeset, field: :session_id, message: "session has no day yet")
 
       DateTime.compare(session.ends_at, DateTime.utc_now()) != :gt ->
         Ash.Changeset.add_error(changeset, field: :session_id, message: "session is over")
