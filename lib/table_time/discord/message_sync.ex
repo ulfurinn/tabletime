@@ -73,6 +73,18 @@ defmodule TableTime.Discord.MessageSync do
     end
   end
 
+  @doc "Deletes the record's message, if it has one. One already gone counts as deleted."
+  @spec delete(struct(), map(), String.t()) :: {:ok, struct()} | {:error, Error.t()}
+  def delete(%{discord_message_id: nil} = record, _guild, _label), do: {:ok, record}
+
+  def delete(record, guild, label) do
+    case API.delete_message(record.discord_channel_id, record.discord_message_id) do
+      {:ok, _} -> {:ok, forget(record, guild)}
+      {:error, %Error{kind: :gone}} -> {:ok, forget(record, guild)}
+      {:error, error} -> refused(error, record, guild, label)
+    end
+  end
+
   defp forget(record, guild),
     do:
       update!(record, guild, :record_discord_ids, %{
