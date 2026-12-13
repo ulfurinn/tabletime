@@ -144,4 +144,58 @@ defmodule TableTime.Discord.TimeInputTest do
                {:ok, ends}
     end
   end
+
+  describe "parse_time_range/1" do
+    test "a start and an end, however they're separated" do
+      for text <- ["19:00–23:00", "19:00-23:00", "19:00 - 23:00", "7pm-11pm", "19 to 23"] do
+        assert TimeInput.parse_time_range(text) == {:ok, ~T[19:00:00], ~T[23:00:00]}, text
+      end
+    end
+
+    test "an end before the start is after midnight" do
+      assert TimeInput.parse_time_range("20:00–01:00") == {:ok, ~T[20:00:00], ~T[01:00:00]}
+    end
+
+    test "anything else is refused, with an example" do
+      for text <- ["19:00–19:00", "evening", "19:00", ""] do
+        assert {:error, message} = TimeInput.parse_time_range(text)
+        assert message =~ "19:00–23:00"
+      end
+    end
+
+    test "formats back" do
+      assert TimeInput.format_time_range(~T[19:00:00], ~T[23:30:00]) == "19:00–23:30"
+    end
+  end
+
+  describe "parse_date/3" do
+    defp date(text, now \\ @now), do: TimeInput.parse_date(text, @tz, now)
+
+    test "a weekday is the next one, today included" do
+      assert date("mon") == {:ok, ~D[2026-11-30]}
+      assert date("tue") == {:ok, ~D[2026-12-01]}
+    end
+
+    test "today and tomorrow, in the guild's time zone" do
+      assert date("today") == {:ok, ~D[2026-11-30]}
+      assert date("tomorrow", ~U[2026-11-30 23:30:00Z]) == {:ok, ~D[2026-12-02]}
+    end
+
+    test "dates; a passed one without a year is next year's" do
+      assert date("15 dec") == {:ok, ~D[2026-12-15]}
+      assert date("30 nov") == {:ok, ~D[2026-11-30]}
+      assert date("15 nov") == {:ok, ~D[2027-11-15]}
+      assert date("2026-12-15") == {:ok, ~D[2026-12-15]}
+    end
+
+    test "anything else is refused" do
+      for text <- ["soon", "", "4/12", "fri 19:00"] do
+        assert {:error, _} = date(text)
+      end
+    end
+
+    test "formats back" do
+      assert TimeInput.format_date(~D[2026-12-15]) == "2026-12-15"
+    end
+  end
 end

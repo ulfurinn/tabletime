@@ -14,6 +14,8 @@ defmodule TableTime.Discord.TimeInput do
   @start_error "I couldn't read that start. Try something like fri 19:00, tomorrow 7pm, " <>
                  "4 dec 19:00 or 2026-12-04 19:00."
   @end_error "I couldn't read that end. Try something like 23:00 or +4h."
+  @range_error "I couldn't read that time. Try something like 19:00–23:00 or 7pm-11pm."
+  @date_error "I couldn't read that date. Try something like tue, 15 dec or 2026-12-15."
 
   @doc "Reads a start, in the time zone `tz`, as of `now`."
   @spec parse_start(String.t(), String.t(), DateTime.t()) ::
@@ -42,6 +44,46 @@ defmodule TableTime.Discord.TimeInput do
       {:error, @end_error}
     end
   end
+
+  @doc """
+  Reads a time of day and an end, e.g. `19:00–23:00` or `7pm to 11pm`. An
+  end at or before the start is after midnight, but not the same time.
+  """
+  @spec parse_time_range(String.t()) :: {:ok, Time.t(), Time.t()} | {:error, String.t()}
+  def parse_time_range(text) do
+    with [starts, ends] <- String.split(normalize(text), ~r/ ?(?:–|-| to ) ?/, parts: 2),
+         {:ok, starts} <- time(starts),
+         {:ok, ends} <- time(ends),
+         false <- starts == ends do
+      {:ok, starts, ends}
+    else
+      _ -> {:error, @range_error}
+    end
+  end
+
+  @doc "A time range, in a form that reads back."
+  @spec format_time_range(Time.t(), Time.t()) :: String.t()
+  def format_time_range(starts, ends),
+    do: Calendar.strftime(starts, "%H:%M") <> "–" <> Calendar.strftime(ends, "%H:%M")
+
+  @doc """
+  Reads a date without a time, in the time zone `tz`, as of `now`: the next
+  such date, today included.
+  """
+  @spec parse_date(String.t(), String.t(), DateTime.t()) :: {:ok, Date.t()} | {:error, String.t()}
+  def parse_date(text, tz, now \\ DateTime.utc_now()) do
+    local_now = now |> DateTime.shift_zone!(tz) |> DateTime.to_naive()
+
+    # The day's last second is still ahead of any time today, so today counts.
+    case date(normalize(text), ~T[23:59:59], local_now) do
+      {:ok, date} -> {:ok, date}
+      :error -> {:error, @date_error}
+    end
+  end
+
+  @doc "A date, in a form that reads back."
+  @spec format_date(Date.t()) :: String.t()
+  def format_date(date), do: Date.to_iso8601(date)
 
   @doc "A start, in a form that reads back."
   @spec format_start(NaiveDateTime.t()) :: String.t()
