@@ -39,6 +39,23 @@ defmodule TableTime.Discord.Identity do
     user
   end
 
+  @doc """
+  A member as the REST API has it: `user` and the guild `member` object.
+  Their permissions aren't known; they aren't the ones acting.
+  """
+  @spec from_rest(map(), map()) :: member()
+  def from_rest(user, member) do
+    %{
+      discord_id: String.to_integer(user["id"]),
+      username: user["username"],
+      global_name: user["global_name"],
+      avatar: user["avatar"],
+      nick: member["nick"],
+      roles: Enum.map(member["roles"] || [], &String.to_integer/1),
+      permissions: nil
+    }
+  end
+
   defp sync_membership(profile, nil),
     do: Accounts.sync_guild_membership_profile!(profile, authorize?: false)
 

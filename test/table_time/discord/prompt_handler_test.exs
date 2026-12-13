@@ -56,4 +56,29 @@ defmodule TableTime.Discord.PromptHandlerTest do
       assert text(press(ctx, "dismiss", ctx.creator)) == "That's been answered already."
     end
   end
+
+  describe "Manage it" do
+    test "the creator may press it, and the session is set up", ctx do
+      assert text(press(ctx, "manage", ctx.creator)) == "Setting it up…"
+
+      prompt = status(ctx)
+      assert prompt.status == :adopting
+      assert prompt.pressed_by_id != nil
+    end
+
+    test "nobody else may", ctx do
+      assert text(press(ctx, "manage", discord_member())) == "You're not allowed to do that."
+      assert status(ctx).status == :open
+    end
+
+    test "a moderator may press it again once the bot has the permission", ctx do
+      Ash.Seed.update!(ctx.prompt, %{missing_permission?: true})
+
+      press(ctx, "manage", discord_member(%{permissions: 1 <<< 33}))
+
+      prompt = status(ctx)
+      assert prompt.status == :adopting
+      refute prompt.missing_permission?
+    end
+  end
 end

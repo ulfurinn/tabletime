@@ -107,15 +107,5 @@ defmodule TableTime.Discord.InterestSync do
 
   defp discord_id(entry), do: String.to_integer(entry["user"]["id"])
 
-  defp member(%{"user" => user, "member" => member} = entry) do
-    %{
-      discord_id: discord_id(entry),
-      username: user["username"],
-      global_name: user["global_name"],
-      avatar: user["avatar"],
-      nick: member["nick"],
-      roles: Enum.map(member["roles"] || [], &String.to_integer/1),
-      permissions: nil
-    }
-  end
+  defp member(%{"user" => user, "member" => member}), do: Identity.from_rest(user, member)
 end

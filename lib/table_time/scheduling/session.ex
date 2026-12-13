@@ -283,6 +283,38 @@ defmodule TableTime.Scheduling.Session do
       change run_oban_trigger(:sync_discord)
     end
 
+    create :adopt do
+      description """
+      Takes over an event someone made on Discord by hand; see
+      `TableTime.Discord.Adoption`. Its fields are the event's, which is also
+      what the two sides agree on so far.
+      """
+
+      accept [
+        :title,
+        :description,
+        :host_id,
+        :starts_at,
+        :ends_at,
+        :discord_event_id,
+        :discord_event_name,
+        :discord_event_description,
+        :discord_event_location,
+        :discord_event_starts_at,
+        :discord_event_ends_at,
+        :discord_message_id,
+        :discord_channel_id
+      ]
+
+      argument :venue_id, :uuid, allow_nil?: false
+
+      change manage_relationship(:venue_id, :venue, type: :append_and_remove)
+      change Changes.DefaultTimezone
+      validate Validations.SessionTimes
+      change Changes.SetAnnouncedBaseline
+      change run_oban_trigger(:sync_discord)
+    end
+
     update :update do
       primary? true
       require_atomic? false
@@ -555,6 +587,7 @@ defmodule TableTime.Scheduling.Session do
              :record_event_baseline,
              :forget_event,
              :pull_from_discord,
+             :adopt,
              :mark_synced,
              :mark_announced
            ]) do
@@ -862,5 +895,8 @@ defmodule TableTime.Scheduling.Session do
   # never clash in a unique index.
   identities do
     identity :unique_occurrence, [:series_id, :occurrence_date]
+
+    # One session per event, so taking an event over twice makes one.
+    identity :unique_discord_event, [:discord_event_id]
   end
 end

@@ -23,6 +23,8 @@ defmodule TableTime.Scheduling.EventPrompt do
     authorizers: [Ash.Policy.Authorizer],
     extensions: [AshStateMachine, AshOban]
 
+  require Logger
+
   alias TableTime.Discord.EventFields
   alias TableTime.Scheduling.Changes
 
@@ -38,6 +40,8 @@ defmodule TableTime.Scheduling.EventPrompt do
 
     references do
       reference :guild, on_delete: :delete
+      reference :session, on_delete: :nilify
+      reference :pressed_by, on_delete: :nilify
     end
   end
 
@@ -45,14 +49,16 @@ defmodule TableTime.Scheduling.EventPrompt do
     state_attribute :status
     initial_states [:waiting]
     default_initial_state :waiting
-    # Reached by the actions that take over or dismiss the event.
-    extra_states [:adopting, :adopted, :dismissed]
 
     transitions do
       transition :open, from: [:waiting, :open], to: :open
-      transition :wait, from: [:waiting, :open], to: :waiting
+      transition :wait, from: [:waiting, :open, :adopting], to: :waiting
       transition :close, from: [:waiting, :open, :adopting], to: :closed
       transition :dismiss, from: :open, to: :dismissed
+      transition :request_adoption, from: :open, to: :adopting
+      transition :adoption_failed, from: :adopting, to: :open
+      transition :missing_permission, from: :adopting, to: :open
+      transition :mark_adopted, from: :adopting, to: :adopted
     end
   end
 
@@ -75,6 +81,20 @@ defmodule TableTime.Scheduling.EventPrompt do
                 sync_version > discord_synced_version and guild.active? and
                   not is_nil(guild.booking_channel_id)
               )
+      end
+
+      # Pressing Manage it; the job makes the session.
+      trigger :adopt do
+        action :adopt
+        read_action :for_triggers
+        queue :discord
+        scheduler_queue :discord
+        scheduler_cron "* * * * *"
+        max_attempts 5
+        on_error :adoption_failed
+        worker_module_name __MODULE__.Adopt.Worker
+        scheduler_module_name __MODULE__.Adopt.Scheduler
+        where expr(status == :adopting and guild.active?)
       end
 
       # Nothing on Discord says when an event begins, so the clock does.
@@ -155,6 +175,64 @@ defmodule TableTime.Scheduling.EventPrompt do
       change Changes.BumpSyncVersion
     end
 
+    update :request_adoption do
+      description "Manage it: the event is to become a session, which the `:adopt` job makes."
+      require_atomic? false
+      change transition_state(:adopting)
+      change relate_actor(:pressed_by)
+      change set_attribute(:missing_permission?, false)
+      change Changes.BumpSyncVersion
+
+      change after_action(fn _changeset, prompt, _context ->
+               AshOban.run_trigger(prompt, :adopt)
+               {:ok, prompt}
+             end)
+    end
+
+    action :adopt do
+      argument :primary_key, :map, allow_nil?: false
+
+      run fn input, _context ->
+        input.arguments.primary_key["id"]
+        |> TableTime.Discord.Adoption.run(input.tenant)
+        |> TableTime.Discord.JobResult.to_action()
+      end
+    end
+
+    update :adoption_failed do
+      description "The `:adopt` job kept failing: it can be pressed again."
+      require_atomic? false
+      # AshOban passes the last attempt's error.
+      argument :error, :term
+      change transition_state(:open)
+      change Changes.BumpSyncVersion
+
+      change after_action(fn changeset, prompt, _context ->
+               error = Ash.Changeset.get_argument(changeset, :error)
+               reason = if is_exception(error), do: Exception.message(error), else: inspect(error)
+               Logger.warning("Couldn't take over event prompt #{prompt.id}: #{reason}")
+               {:ok, prompt}
+             end)
+    end
+
+    update :missing_permission do
+      description "The bot may not edit the event: the prompt says so, and can be pressed again."
+      require_atomic? false
+      change transition_state(:open)
+      change set_attribute(:missing_permission?, true)
+      change Changes.BumpSyncVersion
+    end
+
+    update :mark_adopted do
+      description "The session exists. A single prompt's message is the session's now."
+      require_atomic? false
+      argument :session_id, :uuid, allow_nil?: false
+      change transition_state(:adopted)
+      change set_attribute(:session_id, arg(:session_id))
+      change set_attribute(:discord_message_id, nil)
+      change set_attribute(:discord_channel_id, nil)
+    end
+
     update :record_discord_ids do
       accept [:discord_message_id, :discord_channel_id]
     end
@@ -175,7 +253,7 @@ defmodule TableTime.Scheduling.EventPrompt do
     end
 
     # The event's creator answers, or a moderator.
-    policy action(:dismiss) do
+    policy action([:dismiss, :request_adoption]) do
       authorize_if expr(creator_discord_id == ^actor(:discord_id))
       authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
     end
@@ -183,6 +261,10 @@ defmodule TableTime.Scheduling.EventPrompt do
     policy action([
              :sighted,
              :request_sync,
+             :adopt,
+             :adoption_failed,
+             :missing_permission,
+             :mark_adopted,
              :sync_to_discord,
              :record_snapshot,
              :open,
@@ -218,6 +300,13 @@ defmodule TableTime.Scheduling.EventPrompt do
     attribute :starts_at, :utc_datetime, public?: true
     attribute :ends_at, :utc_datetime, public?: true
 
+    attribute :missing_permission?, :boolean do
+      description "Whether taking it over failed for want of Manage Events."
+      allow_nil? false
+      default false
+      public? true
+    end
+
     attribute :discord_message_id, :integer, public?: true
 
     attribute :discord_channel_id, :integer do
@@ -242,6 +331,16 @@ defmodule TableTime.Scheduling.EventPrompt do
   relationships do
     belongs_to :guild, TableTime.Scheduling.Guild do
       allow_nil? false
+    end
+
+    belongs_to :session, TableTime.Scheduling.Session do
+      description "The session the event became."
+      public? true
+    end
+
+    belongs_to :pressed_by, TableTime.Accounts.User do
+      description "Who pressed Manage it: the host if the creator has left."
+      public? true
     end
   end
 

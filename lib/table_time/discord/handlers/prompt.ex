@@ -18,6 +18,13 @@ defmodule TableTime.Discord.Handlers.Prompt do
     end
   end
 
+  def handle(%{custom_id: "prompt:manage:" <> id}, %{guild: guild, actor: actor}) do
+    case answer(id, :request_adoption, guild, actor) do
+      {:ok, _} -> Response.message("Setting it up…")
+      {:error, error} -> Response.message(error_text(error))
+    end
+  end
+
   defp answer(id, action, guild, actor) do
     opts = [actor: actor, tenant: guild]
 

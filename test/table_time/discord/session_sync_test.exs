@@ -14,14 +14,21 @@ defmodule TableTime.Discord.SessionSyncTest do
     %{guild: guild, host: member_fixture(guild)}
   end
 
-  # A Discord where everything works: events are numbered 500, messages 600.
+  # A Discord where everything works: events are numbered from 500, messages 600.
   defp discord_works do
     stub_rest(fn
       :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
-      :post, ["guilds", _, "scheduled-events"], _ -> {200, %{"id" => "500"}}
+      :post, ["guilds", _, "scheduled-events"], _ -> {200, %{"id" => next_event_id()}}
       :post, ["channels", _, "messages"], _ -> {200, %{"id" => "600"}}
       :patch, _, _ -> {200, %{}}
     end)
+  end
+
+  # Stubs run in the test's process.
+  defp next_event_id do
+    id = Process.get(:next_event_id, 500)
+    Process.put(:next_event_id, id + 1)
+    to_string(id)
   end
 
   defp run(ctx, session), do: SessionSync.run(session.id, ctx.guild.id)

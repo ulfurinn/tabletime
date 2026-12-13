@@ -16,7 +16,7 @@ defmodule TableTime.Discord.PromptPayloads do
   def prompt(prompt, _guild) do
     content =
       "<@#{prompt.creator_discord_id}>, shall I manage **#{name(prompt)}** " <>
-        "(#{when_and_where(prompt)}) as a session?"
+        "(#{when_and_where(prompt)}) as a session?" <> missing_permission(prompt)
 
     %{
       content: Payloads.truncate(content, 2000),
@@ -32,6 +32,11 @@ defmodule TableTime.Discord.PromptPayloads do
       allowed_mentions: %{users: [to_string(prompt.creator_discord_id)]}
     }
   end
+
+  defp missing_permission(%{missing_permission?: true}),
+    do: "\nI need the Manage Events permission to manage it. Press again once I have it."
+
+  defp missing_permission(_prompt), do: ""
 
   defp name(prompt), do: Payloads.truncate(prompt.name || "", 100)
 
