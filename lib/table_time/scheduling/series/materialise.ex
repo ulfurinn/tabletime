@@ -19,14 +19,14 @@ defmodule TableTime.Scheduling.Series.Materialise do
   def horizon_days, do: @horizon_days
 
   @doc """
-  Books the missing nights of an active series. `today:` sets the day to
-  count from (for tests).
+  Books the missing nights of an active series, from today in its time
+  zone. `today:` sets the day to count from instead (for tests).
   """
   @spec run(Series.t(), Ash.ToTenant.t(), keyword()) :: {:ok, Series.t()} | {:error, term()}
   def run(series, guild, opts \\ [])
 
   def run(%Series{status: :active} = series, guild, opts) do
-    today = Keyword.get_lazy(opts, :today, &Date.utc_today/0)
+    today = Keyword.get_lazy(opts, :today, fn -> TableTime.Scheduling.today(series.timezone) end)
     through = Date.add(today, @horizon_days)
     until = if series.ends_on, do: Enum.min([series.ends_on, through], Date), else: through
     dates = Recurrence.dates(series.recurrence, series.starts_on, today, until)

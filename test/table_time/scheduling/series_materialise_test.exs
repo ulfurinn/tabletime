@@ -24,12 +24,15 @@ defmodule TableTime.Scheduling.SeriesMaterialiseTest do
 
   # The last `weekday` of `month` in the first year when it's still ahead.
   defp next_last(month, weekday) do
-    today = Date.utc_today()
+    today = today()
     rule = %Recurrence{frequency: :monthly_nth_weekday, weekday: weekday, nth: -1}
 
     Recurrence.dates(rule, today, today, Date.add(today, 800))
     |> Enum.find(&(&1.month == month and Date.diff(&1, today) > 20))
   end
+
+  # The guild's, and so its series', today.
+  defp today, do: Scheduling.today("Europe/Berlin")
 
   defp local(session, tz), do: DateTime.shift_zone!(session.starts_at, tz)
 
@@ -42,8 +45,8 @@ defmodule TableTime.Scheduling.SeriesMaterialiseTest do
       Recurrence.dates(
         series.recurrence,
         series.starts_on,
-        Date.utc_today(),
-        Date.add(Date.utc_today(), 56)
+        today(),
+        Date.add(today(), 56)
       )
 
     assert Enum.map(nights, & &1.occurrence_date) == expected
@@ -63,7 +66,15 @@ defmodule TableTime.Scheduling.SeriesMaterialiseTest do
     end
 
     assert Ash.reload!(series, tenant: ctx.guild, authorize?: false).materialised_through ==
-             Date.add(Date.utc_today(), 56)
+             Date.add(today(), 56)
+  end
+
+  test "nights are booked 56 days ahead of today in the series' zone", ctx do
+    zone = zone_off_utc_date()
+    series = series_fixture(ctx.guild, ctx.owner, %{timezone: zone})
+
+    assert Ash.reload!(series, tenant: ctx.guild, authorize?: false).materialised_through ==
+             Date.add(Scheduling.today(zone), 56)
   end
 
   test "nights have no host when the series has none", ctx do
@@ -127,7 +138,7 @@ defmodule TableTime.Scheduling.SeriesMaterialiseTest do
 
   test "two runs at once book each night once", ctx do
     series = series_fixture(ctx.guild, ctx.owner)
-    later = Date.add(Date.utc_today(), 30)
+    later = Date.add(today(), 30)
 
     results =
       [
@@ -153,7 +164,7 @@ defmodule TableTime.Scheduling.SeriesMaterialiseTest do
   end
 
   test "nights stop at the end date", ctx do
-    ends_on = Date.add(Date.utc_today(), 20)
+    ends_on = Date.add(today(), 20)
     series = series_fixture(ctx.guild, ctx.owner, %{ends_on: ends_on})
 
     assert Enum.all?(nights(ctx, series), &(not Date.after?(&1.occurrence_date, ends_on)))
@@ -166,7 +177,7 @@ defmodule TableTime.Scheduling.SeriesMaterialiseTest do
     TableTime.Repo.query!("DELETE FROM sessions WHERE id = $1", [Ecto.UUID.dump!(last.id)])
 
     TableTime.Repo.query!("UPDATE series SET materialised_through = $1 WHERE id = $2", [
-      Date.add(Date.utc_today(), -1),
+      Date.add(today(), -1),
       Ecto.UUID.dump!(series.id)
     ])
 
