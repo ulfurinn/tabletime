@@ -52,6 +52,7 @@ defmodule TableTime.Scheduling.EventPrompt do
       transition :open, from: [:waiting, :open], to: :open
       transition :wait, from: [:waiting, :open], to: :waiting
       transition :close, from: [:waiting, :open, :adopting], to: :closed
+      transition :dismiss, from: :open, to: :dismissed
     end
   end
 
@@ -147,6 +148,13 @@ defmodule TableTime.Scheduling.EventPrompt do
       change Changes.BumpSyncVersion
     end
 
+    update :dismiss do
+      description "Not a game session: the event is left alone for good."
+      require_atomic? false
+      change transition_state(:dismissed)
+      change Changes.BumpSyncVersion
+    end
+
     update :record_discord_ids do
       accept [:discord_message_id, :discord_channel_id]
     end
@@ -164,6 +172,12 @@ defmodule TableTime.Scheduling.EventPrompt do
 
     policy always() do
       authorize_if TableTime.Scheduling.Checks.GuildMember
+    end
+
+    # The event's creator answers, or a moderator.
+    policy action(:dismiss) do
+      authorize_if expr(creator_discord_id == ^actor(:discord_id))
+      authorize_if {TableTime.Scheduling.Checks.GuildMember, moderator?: true}
     end
 
     policy action([
