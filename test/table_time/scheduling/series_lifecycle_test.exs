@@ -92,10 +92,19 @@ defmodule TableTime.Scheduling.SeriesLifecycleTest do
            |> Enum.all?(&(&1.status == :scheduled))
   end
 
+  test "ending ends a series on the day it is in the series' zone", ctx do
+    zone = zone_off_utc_date()
+    series = series_fixture(ctx.guild, ctx.owner, %{timezone: zone})
+    TableTime.TimeTravel.set(series, starts_on: Date.add(Scheduling.today(zone), -30))
+    series = Ash.reload!(series, tenant: ctx.guild, authorize?: false)
+
+    assert Scheduling.end_series!(series, ctx.opts).ends_on == Scheduling.today(zone)
+  end
+
   test "ending stops the series for good", ctx do
     ended = Scheduling.end_series!(ctx.series, ctx.opts)
 
-    assert ended.ends_on == Date.utc_today()
+    assert ended.ends_on == Scheduling.today(ctx.series.timezone)
     assert by_date(ctx) == %{}
     assert {:error, _} = Scheduling.resume_series(ended, ctx.opts)
 

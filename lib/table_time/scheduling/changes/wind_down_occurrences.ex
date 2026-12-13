@@ -3,7 +3,7 @@ defmodule TableTime.Scheduling.Changes.WindDownOccurrences do
   When a series is paused or ended, its upcoming nights go too, even ones
   changed on their own: empty ones are removed, and the others are cancelled
   so that people going, or voting on the day, are told. With `end?: true`, the series also ends
-  today.
+  today, as it is in the series' time zone.
   """
 
   use Ash.Resource.Change
@@ -23,7 +23,7 @@ defmodule TableTime.Scheduling.Changes.WindDownOccurrences do
   end
 
   defp end_today(changeset, true) do
-    today = Date.utc_today()
+    today = TableTime.Scheduling.today(changeset.data.timezone)
     ends_on = changeset.data.ends_on
 
     if ends_on == nil or Date.after?(ends_on, today),
