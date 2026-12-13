@@ -50,7 +50,7 @@ defmodule TableTime.Discord.SeriesCommandsTest do
     list =
       text(interact(command(ctx.guild, ["tabletime", "series", "list"], %{}, ctx.member)))
 
-    assert list =~ "No series"
+    assert list =~ "No series yet. Start one with /tabletime series new."
   end
 
   test "pause and resume", ctx do

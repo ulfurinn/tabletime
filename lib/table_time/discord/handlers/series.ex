@@ -168,7 +168,7 @@ defmodule TableTime.Discord.Handlers.Series do
 
     case series do
       [] ->
-        Response.message("No series yet. Start one on the web.")
+        Response.message("No series yet. Start one with /tabletime series new.")
 
       series ->
         lines = series |> Enum.take(@shown) |> Enum.map(&line(&1, guild))
