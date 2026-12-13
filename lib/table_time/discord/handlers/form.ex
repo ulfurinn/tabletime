@@ -70,9 +70,22 @@ defmodule TableTime.Discord.Handlers.Form do
   change to another field meanwhile stays.
   """
   def open(draft, %{guild: guild, actor: actor}) do
-    ids = Enum.map(inputs(draft.intent), & &1.id)
-    draft = Map.put(draft, :prefilled, Map.take(draft.fields, ids))
+    draft = prefill(draft)
     show(Drafts.put(actor.id, guild.id, draft), draft)
+  end
+
+  @doc """
+  Sends a draft as if its form had been sent as it's filled in: for what's
+  typed as command options. A mistake opens the form with the draft in it.
+  """
+  def send_typed(draft, context), do: draft |> prefill() |> submit(context)
+
+  # Unless it's given: then only what differs from it is saved.
+  defp prefill(%{prefilled: _} = draft), do: draft
+
+  defp prefill(draft) do
+    ids = Enum.map(inputs(draft.intent), & &1.id)
+    Map.put(draft, :prefilled, Map.take(draft.fields, ids))
   end
 
   @doc "The fields that the form's inputs have room for: Discord refuses to open it otherwise."

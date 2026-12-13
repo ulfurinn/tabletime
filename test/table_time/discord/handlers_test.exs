@@ -178,6 +178,55 @@ defmodule TableTime.Discord.HandlersTest do
     end
   end
 
+  describe "/tabletime book, typed out" do
+    defp book(ctx, options) do
+      options = Map.put_new(options, "venue", "id:#{ctx.venue.id}")
+      interact(command(ctx.guild, ["tabletime", "book"], options, ctx.member))
+    end
+
+    test "with a title, start and end it books at once", ctx do
+      response = book(ctx, fields(%{"capacity" => "4", "notes" => "Bring snacks"}))
+
+      assert response["type"] == 4
+      assert [session] = sessions(ctx)
+      assert %{title: "Friday games", capacity: 4, description: "Bring snacks"} = session
+      assert session.venue_id == ctx.venue.id
+      assert text(response) =~ "Booked: Friday games"
+      assert text(response) =~ "<t:#{DateTime.to_unix(session.starts_at)}:F>"
+    end
+
+    test "with less, the form opens with what was typed", ctx do
+      form = book(ctx, %{"title" => "Friday games", "end" => "+4h"})
+
+      assert form["type"] == 9
+      assert %{"title" => "Friday games", "end" => "+4h"} = inputs(form)
+      assert sessions(ctx) == []
+
+      submit(ctx, form, %{"start" => iso(local_in(7, 19))})
+      assert [%{title: "Friday games"}] = sessions(ctx)
+    end
+
+    test "a mistake says so, and trying again opens the form with what was typed", ctx do
+      response = book(ctx, %{"title" => "Games", "start" => "soon", "end" => "23:00"})
+
+      assert text(response) =~ "I couldn't read that start"
+      assert sessions(ctx) == []
+
+      again = press(ctx, response, "Try again")
+      assert again["type"] == 9
+      assert %{"title" => "Games", "start" => "soon", "end" => "23:00"} = inputs(again)
+
+      submit(ctx, again, %{"start" => iso(local_in(7, 19))})
+      assert [%{title: "Games"}] = sessions(ctx)
+    end
+
+    test "a new venue is added once", ctx do
+      book(ctx, Map.put(fields(), "venue", "Kim's place"))
+      assert [%{venue: %{name: "Kim's place"}}] = sessions(ctx)
+      assert Enum.sort(venues(ctx)) == ["Game Café", "Kim's place"]
+    end
+  end
+
   test "a capacity out of range is refused in so many words", ctx do
     for {capacity, text} <- [{"0", "Capacity must be"}, {"99999", "10000"}] do
       response = submit(ctx, book_form(ctx, "Somewhere"), fields(%{"capacity" => capacity}))
