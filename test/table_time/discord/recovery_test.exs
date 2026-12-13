@@ -34,6 +34,7 @@ defmodule TableTime.Discord.RecoveryTest do
   defp works(:post, ["channels", "701" | _], _), do: {200, %{"id" => "601"}}
   defp works(:post, ["channels" | _], _), do: {200, %{"id" => "600"}}
   defp works(:patch, _, _), do: {200, %{}}
+  defp works(:get, ["guilds" | _], _), do: {200, %{}}
 
   defp no_access_to_700(_method, ["channels", "700" | _], _),
     do: {403, %{"code" => 50_001, "message" => "Missing Access"}}
@@ -100,6 +101,7 @@ defmodule TableTime.Discord.RecoveryTest do
 
   test "a late change reaches people in the new channel when the old one is read-only", ctx do
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, ["channels", "700" | _], _ -> {403, %{"code" => 50_013}}
       method, path, params -> works(method, path, params)
     end)
@@ -114,6 +116,7 @@ defmodule TableTime.Discord.RecoveryTest do
 
   test "a late cancellation is announced though the message was deleted", ctx do
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :patch, ["channels" | _], _ -> {404, %{"code" => 10_008}}
       method, path, params -> works(method, path, params)
     end)

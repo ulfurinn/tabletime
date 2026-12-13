@@ -16,17 +16,22 @@ defmodule TableTime.Discord.SessionSync do
   server is set up again.
   """
 
+  require Logger
+
   alias TableTime.Discord.Announcement
   alias TableTime.Discord.API
   alias TableTime.Discord.Error
   alias TableTime.Discord.Event
   alias TableTime.Discord.EventFields
+  alias TableTime.Discord.EventMerge
   alias TableTime.Discord.MessageSync
   alias TableTime.Discord.Payloads
+  alias TableTime.Discord.VenueMatch
   alias TableTime.Scheduling
   alias TableTime.Scheduling.{Session, Venue}
 
   # https://discord.com/developers/docs/resources/guild-scheduled-event
+  @external 3
   @event_completed 3
   @event_cancelled 4
 
@@ -75,8 +80,8 @@ defmodule TableTime.Discord.SessionSync do
 
   defp sync_event(%{status: :scheduled} = session, guild) do
     cond do
-      not Event.begun?(session) -> update_event(session, guild, Payloads.event(session, guild))
-      begun?(session) -> update_begun_event(session, guild)
+      not Event.begun?(session) -> two_way(session, guild, :upcoming)
+      begun?(session) -> two_way(session, guild, :begun)
       true -> replace_event(session, guild)
     end
   end
@@ -94,41 +99,148 @@ defmodule TableTime.Discord.SessionSync do
     case API.create_event(guild.discord_id, Payloads.event(session, guild)) do
       {:ok, %{"id" => id} = answer} ->
         session = record(session, guild, %{discord_event_id: String.to_integer(id)})
-        {:ok, record_baseline(session, guild, answer)}
+        {:ok, record_baseline(session, guild, EventFields.from_rest(answer))}
 
       {:error, error} ->
         refused(error, session, guild)
     end
   end
 
-  defp update_event(session, guild, event) do
-    case API.update_event(guild.discord_id, session.discord_event_id, event) do
-      {:ok, answer} ->
-        {:ok, record_baseline(session, guild, answer)}
+  ## Edits on both sides
+
+  # The event is read first: what was changed on Discord alone is taken
+  # (`EventMerge`), and then whatever still differs is sent. A begun event's
+  # start is left alone either way, as Discord won't move it.
+  defp two_way(session, guild, mode) do
+    case API.get_event(guild.discord_id, session.discord_event_id) do
+      {:ok, event} ->
+        discord = EventFields.from_rest(event)
+        session = pull(session, guild, discord, mode)
+        push(session, guild, discord, mode)
 
       {:error, error} ->
-        if Event.gone?(error) do
-          # Deleted on Discord, which cancels the session.
-          Event.cancel_session(session, guild)
-          load(session.id, guild)
-        else
-          refused(error, session, guild)
-        end
+        event_failed(error, session, guild, mode)
     end
   end
 
-  # Discord refuses to move an event that has begun.
-  defp update_begun_event(session, guild) do
-    event =
-      session
-      |> Payloads.event(guild)
-      |> Map.drop([:scheduled_start_time, :entity_type, :privacy_level])
+  defp pull(session, guild, discord, mode) do
+    %{pull: pulled} =
+      EventMerge.merge(
+        baseline(session, discord, mode),
+        EventFields.baseline(discord),
+        desired(session, guild, discord, mode)
+      )
 
-    case API.update_event(guild.discord_id, session.discord_event_id, event) do
-      {:ok, _} -> {:ok, session}
-      {:error, error} -> forget_if_gone(error, session, guild)
+    case Payloads.read_back(pulled, session, guild) do
+      params when params == %{} -> session
+      params -> apply_pulled(session, guild, params)
     end
   end
+
+  defp apply_pulled(session, guild, params) do
+    params =
+      case Map.pop(params, :location) do
+        {nil, params} ->
+          params
+
+        {location, params} ->
+          Map.put(params, :venue_id, VenueMatch.find_or_create(guild, location).id)
+      end
+
+    session
+    |> Ash.Changeset.for_update(:pull_from_discord, params, tenant: guild, authorize?: false)
+    |> Ash.update()
+    |> case do
+      {:ok, _} ->
+        {:ok, session} = load(session.id, guild)
+        session
+
+      # Ours is sent back instead.
+      {:error, error} ->
+        Logger.warning(
+          "Didn't take an edit made on Discord to session #{session.id} of guild " <>
+            "#{guild.id}: " <> Exception.message(error)
+        )
+
+        session
+    end
+  end
+
+  defp push(session, guild, discord, mode) do
+    desired = desired(session, guild, discord, mode)
+    changes = changes(desired, EventFields.baseline(discord), mode)
+
+    changes =
+      if discord.entity_type == @external or mode == :begun,
+        do: changes,
+        else: Map.merge(changes, in_person(desired))
+
+    if changes == %{} do
+      {:ok, record_baseline(session, guild, discord)}
+    else
+      case API.update_event(guild.discord_id, session.discord_event_id, changes) do
+        {:ok, answer} -> {:ok, record_baseline(session, guild, EventFields.from_rest(answer))}
+        {:error, error} -> event_failed(error, session, guild, mode)
+      end
+    end
+  end
+
+  # What the event should be. A begun event keeps the start it has.
+  defp desired(session, guild, discord, :begun),
+    do: %{Payloads.event_fields(session, guild) | starts_at: discord.starts_at}
+
+  defp desired(session, guild, _discord, :upcoming), do: Payloads.event_fields(session, guild)
+
+  defp baseline(%{discord_event_name: nil}, _discord, _mode), do: nil
+
+  defp baseline(session, discord, mode) do
+    %{
+      name: session.discord_event_name,
+      description: session.discord_event_description,
+      location: session.discord_event_location,
+      starts_at: if(mode == :begun, do: discord.starts_at, else: session.discord_event_starts_at),
+      ends_at: session.discord_event_ends_at
+    }
+  end
+
+  defp changes(desired, discord, mode) do
+    times? = {desired.starts_at, desired.ends_at} != {discord.starts_at, discord.ends_at}
+
+    [
+      desired.name != discord.name && %{name: desired.name},
+      desired.description != discord.description && %{description: desired.description},
+      desired.location != discord.location &&
+        %{entity_metadata: %{location: desired.location}},
+      (times? and mode == :upcoming) && %{scheduled_start_time: iso(desired.starts_at)},
+      times? && %{scheduled_end_time: iso(desired.ends_at)}
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.reduce(%{}, &Map.merge(&2, &1))
+  end
+
+  # Turned into a voice or stage event on Discord: sessions are in person.
+  defp in_person(desired) do
+    %{
+      entity_type: @external,
+      channel_id: nil,
+      entity_metadata: %{location: desired.location},
+      scheduled_end_time: iso(desired.ends_at)
+    }
+  end
+
+  defp iso(time), do: DateTime.to_iso8601(time)
+
+  defp event_failed(error, session, guild, :upcoming) do
+    if Event.gone?(error) do
+      # Deleted on Discord, which cancels the session.
+      Event.cancel_session(session, guild)
+      load(session.id, guild)
+    else
+      refused(error, session, guild)
+    end
+  end
+
+  defp event_failed(error, session, guild, :begun), do: forget_if_gone(error, session, guild)
 
   # Postponed after its event had begun.
   defp replace_event(session, guild) do
@@ -307,8 +419,8 @@ defmodule TableTime.Discord.SessionSync do
 
   # What Discord answered is what it has now. The start falls back to the
   # session's, which is what was sent, should an answer leave it out.
-  defp record_baseline(session, guild, answer) do
-    baseline = answer |> EventFields.from_rest() |> EventFields.baseline()
+  defp record_baseline(session, guild, fields) do
+    baseline = EventFields.baseline(fields)
 
     update!(session, guild, :record_event_baseline, %{
       discord_event_name: baseline.name,

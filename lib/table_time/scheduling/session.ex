@@ -308,6 +308,29 @@ defmodule TableTime.Scheduling.Session do
       change Changes.RequestPollSync
     end
 
+    # `update` for an edit made to the session's event on Discord: the same
+    # checks and consequences, with times already in UTC. Internal: Discord
+    # doesn't say who made the edit, so there's no actor, and a late one is
+    # announced to the host too.
+    update :pull_from_discord do
+      require_atomic? false
+      accept [:title, :description, :starts_at, :ends_at]
+
+      argument :venue_id, :uuid
+
+      validate attribute_equals(:status, :scheduled),
+        message: "only scheduled sessions can be changed"
+
+      change manage_relationship(:venue_id, :venue, type: :append_and_remove)
+      validate Validations.SessionTimes
+      validate Validations.NotWhileDayPending
+      change Changes.DetachOccurrence
+      change Changes.FlagLateChange
+      change {Changes.BumpCalendarVersion, when_shown?: true}
+      change Changes.BumpSyncVersion
+      change Changes.RequestPollSync
+    end
+
     # `update` for edits to a whole series: the same, except that the night
     # stays attached and its host can change. Keep the two in step.
     update :update_from_series do
@@ -531,6 +554,7 @@ defmodule TableTime.Scheduling.Session do
              :record_discord_ids,
              :record_event_baseline,
              :forget_event,
+             :pull_from_discord,
              :mark_synced,
              :mark_announced
            ]) do

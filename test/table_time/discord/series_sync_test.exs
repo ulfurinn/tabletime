@@ -11,6 +11,7 @@ defmodule TableTime.Discord.SeriesSyncTest do
 
   setup do
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, ["guilds", _, "scheduled-events"], _ -> {200, %{"id" => "500"}}
       :post, ["channels", _, "messages"], _ -> {200, %{"id" => "600"}}
       :patch, _, _ -> {200, %{}}

@@ -17,6 +17,7 @@ defmodule TableTime.Discord.SessionSyncTest do
   # A Discord where everything works: events are numbered 500, messages 600.
   defp discord_works do
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, ["guilds", _, "scheduled-events"], _ -> {200, %{"id" => "500"}}
       :post, ["channels", _, "messages"], _ -> {200, %{"id" => "600"}}
       :patch, _, _ -> {200, %{}}
@@ -104,6 +105,7 @@ defmodule TableTime.Discord.SessionSyncTest do
       session = session_fixture(ctx.guild, ctx.host)
 
       stub_rest(fn
+        :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
         :post, ["guilds", _, "scheduled-events"], body -> answered("500", body)
         :post, ["channels", _, "messages"], _ -> {200, %{"id" => "600"}}
       end)
@@ -127,6 +129,7 @@ defmodule TableTime.Discord.SessionSyncTest do
       )
 
       stub_rest(fn
+        :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
         :patch, ["guilds" | _], body -> answered("500", body)
         :patch, _, _ -> {200, %{}}
       end)
@@ -223,6 +226,7 @@ defmodule TableTime.Discord.SessionSyncTest do
     Scheduling.update_session!(session, %{title: "Renamed"}, tenant: ctx.guild, authorize?: false)
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :patch, ["channels" | _], _ -> {404, %{"code" => 10_008}}
       :patch, ["guilds" | _], _ -> {200, %{}}
       :post, ["channels" | _], _ -> {200, %{"id" => "601"}}
@@ -237,6 +241,7 @@ defmodule TableTime.Discord.SessionSyncTest do
     Scheduling.join_session!(session.id, actor: ctx.host, tenant: ctx.guild)
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :patch, ["guilds" | _], _ -> {404, %{"code" => 10_070}}
       :patch, ["channels" | _], _ -> {200, %{}}
     end)
@@ -263,6 +268,7 @@ defmodule TableTime.Discord.SessionSyncTest do
     Scheduling.update_session!(session, %{title: "X"}, tenant: ctx.guild, authorize?: false)
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :patch, ["guilds" | _], _ -> {404, %{"code" => 10_070}}
       :patch, ["channels" | _], _ -> {200, %{}}
     end)
@@ -284,6 +290,7 @@ defmodule TableTime.Discord.SessionSyncTest do
     )
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :patch, _, _ -> {200, %{}}
       :post, ["guilds" | _], _ -> {200, %{"id" => "501"}}
     end)
@@ -297,6 +304,7 @@ defmodule TableTime.Discord.SessionSyncTest do
     session = session_fixture(ctx.guild, ctx.host)
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, ["guilds" | _], _ -> {200, %{"id" => "500"}}
       :post, ["channels" | _], _ -> {500, %{}}
     end)
@@ -314,6 +322,7 @@ defmodule TableTime.Discord.SessionSyncTest do
     session = session_fixture(ctx.guild, ctx.host)
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, ["guilds" | _], _ -> {200, %{"id" => "500"}}
       :patch, ["guilds" | _], _ -> {200, %{}}
       :post, ["channels" | _], _ -> {500, %{}}
@@ -336,6 +345,7 @@ defmodule TableTime.Discord.SessionSyncTest do
     Scheduling.update_session!(session, %{title: "X"}, tenant: ctx.guild, authorize?: false)
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :patch, ["channels" | _], _ -> {404, %{}}
       :patch, _, _ -> {200, %{}}
       :post, _, _ -> {200, %{"id" => "601"}}
@@ -357,6 +367,7 @@ defmodule TableTime.Discord.SessionSyncTest do
     session = session_fixture(ctx.guild, ctx.host)
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, ["guilds" | _], _ -> {400, %{"code" => 30_038, "message" => "Maximum events"}}
       :post, ["channels" | _], _ -> {200, %{"id" => "600"}}
     end)
@@ -369,6 +380,9 @@ defmodule TableTime.Discord.SessionSyncTest do
     session = session_fixture(ctx.guild, ctx.host)
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ ->
+        {200, %{}}
+
       :post, ["guilds" | _], _ ->
         {200, %{"id" => "500"}}
 
@@ -400,6 +414,9 @@ defmodule TableTime.Discord.SessionSyncTest do
     guild = ctx.guild
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ ->
+        {200, %{}}
+
       :post, ["guilds" | _], _ ->
         Scheduling.update_session!(session, %{title: "Meanwhile"},
           tenant: guild,

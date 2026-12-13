@@ -40,6 +40,7 @@ defmodule TableTime.Discord.AnnouncementTest do
 
   defp discord_works do
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, ["guilds" | _], _ -> {200, %{"id" => "500"}}
       :post, ["channels", "700", "messages", "600", "threads"], _ -> {201, %{"id" => "600"}}
       :post, ["channels", _, "messages"], _ -> {200, %{"id" => "600"}}
@@ -275,6 +276,7 @@ defmodule TableTime.Discord.AnnouncementTest do
 
   test "an existing thread is used again", ctx do
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, ["channels", _, "messages", _, "threads"], _ -> {400, %{"code" => 160_004}}
       :post, ["channels", _, "messages"], _ -> {200, %{"id" => "900"}}
       :patch, _, _ -> {200, %{}}
@@ -289,6 +291,7 @@ defmodule TableTime.Discord.AnnouncementTest do
     move(ctx, 8)
 
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, _, _ -> {500, %{}}
       :patch, _, _ -> {200, %{}}
     end)
@@ -304,6 +307,7 @@ defmodule TableTime.Discord.AnnouncementTest do
 
   test "without access to threads, people are told in the channel", ctx do
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, ["channels", _, "messages", _, "threads"], _ -> {403, %{"code" => 50_013}}
       :post, ["channels", "700", "messages"], _ -> {200, %{"id" => "900"}}
       :patch, _, _ -> {200, %{}}
@@ -318,6 +322,7 @@ defmodule TableTime.Discord.AnnouncementTest do
 
   test "refused everywhere, it stays pending for the next change", ctx do
     stub_rest(fn
+      :get, ["guilds", _, "scheduled-events", _], _ -> {200, %{}}
       :post, _, _ -> {403, %{"code" => 50_001}}
       :patch, _, _ -> {200, %{}}
     end)
