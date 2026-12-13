@@ -190,6 +190,18 @@ defmodule TableTime.Discord.SeriesInputTest do
                edit(ctx, %{"time" => "20:00–23:00"}, confirmed?: true)
     end
 
+    test "moves to a new venue, asking first when that's late", ctx do
+      assert {:confirm, {:late, [_ | _]}} = edit(ctx, %{"venue" => "New Pub"})
+
+      names = Venue |> Ash.read!(tenant: ctx.guild, authorize?: false) |> Enum.map(& &1.name)
+      refute "New Pub" in names
+
+      assert {:ok, series} = edit(ctx, %{"venue" => "New Pub"}, confirmed?: true)
+
+      assert Ash.get!(Venue, series.venue_id, tenant: ctx.guild, authorize?: false).name ==
+               "New Pub"
+    end
+
     test "the last night can be set and cleared", ctx do
       last = Date.utc_today() |> Date.add(60)
 

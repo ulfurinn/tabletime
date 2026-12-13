@@ -251,8 +251,31 @@ defmodule TableTime.Discord.SeriesInput do
   ## Saving
 
   # Builds the change without making it, to see whether it's valid and which
-  # nights it would change late. A new venue isn't added just to find out.
+  # nights it would change late.
   defp check(_series, _params, _venue, _context, true), do: :ok
+
+  # A new venue has to exist for the change to be valid, so it's added for the
+  # check and taken back with it.
+  defp check(series, params, {:new, name}, context, false) do
+    {:error, {:checked, result}} =
+      TableTime.Repo.transaction(fn ->
+        result =
+          case Scheduling.create_venue(
+                 %{name: name},
+                 opts(context) ++ [return_notifications?: true]
+               ) do
+            {:ok, venue, _notifications} ->
+              check(series, params, {:existing, venue.id}, context, false)
+
+            {:error, error} ->
+              {:invalid, ErrorText.from(error)}
+          end
+
+        TableTime.Repo.rollback({:checked, result})
+      end)
+
+    result
+  end
 
   defp check(series, params, venue, %{guild: guild} = context, false) do
     changeset =
