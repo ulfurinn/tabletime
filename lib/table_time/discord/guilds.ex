@@ -9,13 +9,16 @@ defmodule TableTime.Discord.Guilds do
 
   @doc """
   The bot is in this server: it joined, reconnected, or the server was renamed.
-  Interest may have changed while it was away.
+  Interest and events may have changed while it was away.
   """
   @spec available(%{id: integer(), name: String.t()}) :: :ok
   def available(%{id: id, name: name}) do
-    id
-    |> Scheduling.provision_guild!(name, authorize?: false)
-    |> InterestSync.request_all()
+    guild = Scheduling.provision_guild!(id, name, authorize?: false)
+    InterestSync.request_all(guild)
+
+    # Events may have been made or edited meanwhile.
+    if guild.booking_channel_id != nil, do: AshOban.run_trigger(guild, :catch_up_events)
+    :ok
   end
 
   @doc "The bot was removed from this server."

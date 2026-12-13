@@ -97,6 +97,7 @@ defmodule TableTime.Scheduling do
     resource TableTime.Scheduling.DatePollOption
 
     resource TableTime.Scheduling.EventPrompt
+    resource TableTime.Scheduling.PromptList
 
     resource TableTime.Scheduling.DatePollVote do
       define :toggle_day_vote, action: :toggle, args: [:option_id]

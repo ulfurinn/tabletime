@@ -25,6 +25,17 @@ defmodule TableTime.Discord.Handlers.Prompt do
     end
   end
 
+  def handle(%{custom_id: "prompt:dismiss_list:" <> id}, %{guild: guild, actor: actor}) do
+    opts = [actor: actor, tenant: guild]
+
+    with {:ok, list} <- Ash.get(TableTime.Scheduling.PromptList, id, opts),
+         {:ok, _} <- list |> Ash.Changeset.for_update(:dismiss_all, %{}, opts) |> Ash.update() do
+      Response.message("OK, I'll leave them alone.")
+    else
+      {:error, error} -> Response.message(error_text(error))
+    end
+  end
+
   defp answer(id, action, guild, actor) do
     opts = [actor: actor, tenant: guild]
 

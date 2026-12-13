@@ -3,6 +3,7 @@ defmodule TableTime.Discord.SessionSyncTest do
 
   import ExUnit.CaptureLog
   import TableTime.DiscordStub
+  import Ecto.Query, only: [from: 2]
   import TableTime.Fixtures
 
   alias TableTime.Discord.SessionSync
@@ -478,6 +479,9 @@ defmodule TableTime.Discord.SessionSyncTest do
     test "snoozes on a rate limit", ctx do
       session_fixture(ctx.guild, ctx.host)
       stub_rest(fn _, _, _ -> {429, %{"retry_after" => 3}} end)
+
+      # Setting the guild up asked for a catch-up, which would be drained too.
+      TableTime.Repo.delete_all(from j in Oban.Job, where: like(j.worker, "%CatchUpEvents%"))
 
       assert %{snoozed: 1} = AshOban.Test.schedule_and_run_triggers({Session, :sync_discord})
     end

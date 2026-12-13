@@ -41,6 +41,7 @@ defmodule TableTime.Scheduling.EventPrompt do
     references do
       reference :guild, on_delete: :delete
       reference :session, on_delete: :nilify
+      reference :list, on_delete: :nilify
       reference :pressed_by, on_delete: :nilify
     end
   end
@@ -131,6 +132,29 @@ defmodule TableTime.Scheduling.EventPrompt do
       upsert_identity :unique_event
       upsert_fields []
       change run_oban_trigger(:sync_discord)
+    end
+
+    create :listed do
+      description """
+      Records an event catching up found, as a line on a list: what the
+      event looks like is known already, so it starts open and synced.
+      """
+
+      accept [
+        :discord_event_id,
+        :list_id,
+        :creator_discord_id,
+        :name,
+        :location,
+        :starts_at,
+        :ends_at
+      ]
+
+      upsert? true
+      upsert_identity :unique_event
+      upsert_fields []
+      change set_attribute(:status, :open)
+      change set_attribute(:discord_synced_version, 1)
     end
 
     update :request_sync do
@@ -231,6 +255,8 @@ defmodule TableTime.Scheduling.EventPrompt do
       change set_attribute(:session_id, arg(:session_id))
       change set_attribute(:discord_message_id, nil)
       change set_attribute(:discord_channel_id, nil)
+      # A list it's on shows it as a session now.
+      change Changes.BumpSyncVersion
     end
 
     update :record_discord_ids do
@@ -260,6 +286,7 @@ defmodule TableTime.Scheduling.EventPrompt do
 
     policy action([
              :sighted,
+             :listed,
              :request_sync,
              :adopt,
              :adoption_failed,
@@ -331,6 +358,11 @@ defmodule TableTime.Scheduling.EventPrompt do
   relationships do
     belongs_to :guild, TableTime.Scheduling.Guild do
       allow_nil? false
+    end
+
+    belongs_to :list, TableTime.Scheduling.PromptList do
+      description "The list it's a line on, if catching up found it among many."
+      public? true
     end
 
     belongs_to :session, TableTime.Scheduling.Session do

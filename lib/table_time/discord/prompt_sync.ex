@@ -18,6 +18,7 @@ defmodule TableTime.Discord.PromptSync do
   alias TableTime.Discord.PromptPayloads
   alias TableTime.Scheduling
   alias TableTime.Scheduling.EventPrompt
+  alias TableTime.Scheduling.PromptList
   alias TableTime.Scheduling.Session
 
   @label "event prompt"
@@ -61,7 +62,7 @@ defmodule TableTime.Discord.PromptSync do
             prompt |> to(guild, :open) |> show(guild)
 
           true ->
-            prompt |> to(guild, :wait) |> MessageSync.delete(guild, @label)
+            prompt |> to(guild, :wait) |> hide(guild)
         end
 
       {:error, error} ->
@@ -73,10 +74,24 @@ defmodule TableTime.Discord.PromptSync do
 
   defp sync(%{status: :adopting} = prompt, guild), do: show(prompt, guild)
 
-  defp sync(prompt, guild), do: MessageSync.delete(prompt, guild, @label)
+  defp sync(prompt, guild), do: hide(prompt, guild)
 
-  defp show(prompt, guild),
+  # A line on a list has no message of its own: the list shows it.
+  defp show(%{list_id: nil} = prompt, guild),
     do: MessageSync.sync(prompt, guild, PromptPayloads.prompt(prompt, guild), label: @label)
+
+  defp show(prompt, guild), do: list_changed(prompt, guild)
+
+  defp hide(%{list_id: nil} = prompt, guild), do: MessageSync.delete(prompt, guild, @label)
+  defp hide(prompt, guild), do: list_changed(prompt, guild)
+
+  defp list_changed(prompt, guild) do
+    PromptList
+    |> Ash.get!(prompt.list_id, tenant: guild, authorize?: false)
+    |> MessageSync.update!(guild, :request_sync, %{})
+
+    {:ok, prompt}
+  end
 
   defp snapshot(prompt, guild, fields) do
     update!(prompt, guild, :record_snapshot, %{

@@ -9,15 +9,49 @@ defmodule TableTime.Scheduling.Guild do
     domain: TableTime.Scheduling,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    notifiers: [Ash.Notifier.PubSub]
+    notifiers: [Ash.Notifier.PubSub],
+    extensions: [AshOban]
 
   postgres do
     table "guilds"
     repo TableTime.Repo
   end
 
+  oban do
+    triggers do
+      # Run by `TableTime.Discord.Guilds` and setup; one waiting is enough.
+      trigger :catch_up_events do
+        action :catch_up_events
+        read_action :for_triggers
+        queue :discord
+        scheduler_cron false
+        max_attempts 5
+        worker_opts unique: [period: :infinity, states: [:available, :scheduled, :retryable]]
+        worker_module_name __MODULE__.CatchUpEvents.Worker
+        scheduler_module_name __MODULE__.CatchUpEvents.Scheduler
+        where expr(active? and not is_nil(booking_channel_id))
+      end
+    end
+  end
+
   actions do
     defaults [:read]
+
+    read :for_triggers do
+      description "Every guild, for AshOban."
+      pagination keyset?: true, required?: false
+    end
+
+    # Calls Discord: a generic action, without a transaction.
+    action :catch_up_events do
+      argument :primary_key, :map, allow_nil?: false
+
+      run fn input, _context ->
+        input.arguments.primary_key["id"]
+        |> TableTime.Discord.CatchUp.run()
+        |> TableTime.Discord.JobResult.to_action()
+      end
+    end
 
     create :provision do
       description "Records a Discord server the bot is in, or refreshes its name."
@@ -46,6 +80,11 @@ defmodule TableTime.Scheduling.Guild do
       require_attributes [:booking_channel_id, :default_timezone]
       validate {TableTime.Validations.TimeZone, attribute: :default_timezone}
       change TableTime.Scheduling.Changes.RequestUpcomingSyncs
+
+      change after_action(fn _changeset, guild, _context ->
+               AshOban.run_trigger(guild, :catch_up_events)
+               {:ok, guild}
+             end)
     end
 
     update :deactivate do
@@ -60,6 +99,11 @@ defmodule TableTime.Scheduling.Guild do
   end
 
   policies do
+    # AshOban's own jobs.
+    bypass AshOban.Checks.AshObanInteraction do
+      authorize_if always()
+    end
+
     policy action_type(:read) do
       authorize_if expr(active? and exists(memberships, user_id == ^actor(:id)))
     end
