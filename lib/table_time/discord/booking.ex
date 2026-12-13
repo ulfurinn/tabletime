@@ -11,6 +11,7 @@ defmodule TableTime.Discord.Booking do
   """
 
   alias TableTime.Discord.ErrorText
+  alias TableTime.Discord.TextFields
   alias TableTime.Discord.TimeInput
   alias TableTime.Discord.VenueInput
   alias TableTime.Scheduling
@@ -29,7 +30,7 @@ defmodule TableTime.Discord.Booking do
          {:ok, venue} <- VenueInput.resolve(fields["venue"], context) do
       VenueInput.save(venue, context, fn venue_id ->
         params = Map.put(params, :venue_id, venue_id)
-        Scheduling.create_session(params, opts(context))
+        Scheduling.create_session(params, TextFields.opts(context))
       end)
     end
   end
@@ -45,7 +46,11 @@ defmodule TableTime.Discord.Booking do
          {:ok, venue} <- VenueInput.resolve(fields["venue"], context),
          :ok <- check(session, params, venue, context, opts[:confirmed?] || false) do
       VenueInput.save(venue, context, fn venue_id ->
-        Scheduling.update_session(session, with_venue(params, venue_id), opts(context))
+        Scheduling.update_session(
+          session,
+          VenueInput.with_venue(params, venue_id),
+          TextFields.opts(context)
+        )
       end)
     end
   end
@@ -54,7 +59,7 @@ defmodule TableTime.Discord.Booking do
   @spec cancel(String.t(), context()) :: result()
   def cancel(session_id, context) do
     with {:ok, session} <- editable(session_id, context) do
-      case Scheduling.cancel_session(session, opts(context)) do
+      case Scheduling.cancel_session(session, TextFields.opts(context)) do
         {:ok, session} -> {:ok, session}
         {:error, %Ash.Error.Forbidden{} = error} -> {:refused, ErrorText.from(error)}
         {:error, error} -> {:invalid, ErrorText.from(error)}
@@ -66,7 +71,7 @@ defmodule TableTime.Discord.Booking do
   @spec editable(String.t(), context()) :: {:ok, Session.t()} | {:refused, String.t()}
   def editable(session_id, %{guild: guild, actor: actor} = context) do
     with {:ok, _} <- Ash.Type.cast_input(:uuid, session_id),
-         {:ok, session} <- Scheduling.get_session(session_id, opts(context)) do
+         {:ok, session} <- Scheduling.get_session(session_id, TextFields.opts(context)) do
       if Ash.can?({session, :update}, actor, tenant: guild),
         do: {:ok, session},
         else: {:refused, "You're not allowed to do that."}
@@ -79,20 +84,13 @@ defmodule TableTime.Discord.Booking do
 
   defp params(fields, tz) do
     with {:ok, times} <- times(fields, tz),
-         {:ok, capacity} <- capacity(fields) do
+         {:ok, capacity} <- TextFields.capacity(fields) do
       {:ok,
        fields
-       |> text_params()
+       |> TextFields.text_params([{"title", :title}, {"notes", :description}])
        |> Map.merge(times)
        |> Map.merge(capacity)}
     end
-  end
-
-  defp text_params(fields) do
-    for {field, param} <- [{"title", :title}, {"notes", :description}],
-        is_map_key(fields, field),
-        into: %{},
-        do: {param, blank_to_nil(fields[field])}
   end
 
   defp times(%{"start" => starts, "end" => ends}, tz) do
@@ -106,30 +104,6 @@ defmodule TableTime.Discord.Booking do
 
   defp times(_fields, _tz), do: {:ok, %{}}
 
-  defp capacity(%{"capacity" => text}) do
-    case blank_to_nil(text) do
-      nil ->
-        {:ok, %{capacity: nil}}
-
-      text ->
-        case Integer.parse(text) do
-          {number, ""} -> {:ok, %{capacity: number}}
-          _ -> {:invalid, "Capacity must be a whole number, or empty for no limit."}
-        end
-    end
-  end
-
-  defp capacity(_fields), do: {:ok, %{}}
-
-  defp blank_to_nil(nil), do: nil
-
-  defp blank_to_nil(text) do
-    case String.trim(text) do
-      "" -> nil
-      text -> text
-    end
-  end
-
   ## Saving
 
   # Builds the change without making it: that's enough to know whether it's
@@ -141,8 +115,8 @@ defmodule TableTime.Discord.Booking do
       Ash.Changeset.for_update(
         session,
         :update,
-        with_venue(params, VenueInput.placeholder_id(venue)),
-        opts(context)
+        VenueInput.with_venue(params, VenueInput.placeholder_id(venue)),
+        TextFields.opts(context)
       )
 
     cond do
@@ -156,9 +130,4 @@ defmodule TableTime.Discord.Booking do
         :ok
     end
   end
-
-  defp with_venue(params, nil), do: params
-  defp with_venue(params, venue_id), do: Map.put(params, :venue_id, venue_id)
-
-  defp opts(%{guild: guild, actor: actor}), do: [actor: actor, tenant: guild]
 end

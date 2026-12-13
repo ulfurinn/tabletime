@@ -6,6 +6,7 @@ defmodule TableTime.Discord.VenueInput do
   """
 
   alias TableTime.Discord.ErrorText
+  alias TableTime.Discord.TextFields
   alias TableTime.Scheduling
   alias TableTime.Scheduling.{Series, Session, Venue}
 
@@ -17,7 +18,7 @@ defmodule TableTime.Discord.VenueInput do
 
   def resolve("id:" <> id, context) do
     with {:ok, _} <- Ash.Type.cast_input(:uuid, id),
-         {:ok, venue} <- Ash.get(Venue, id, opts(context)) do
+         {:ok, venue} <- Ash.get(Venue, id, TextFields.opts(context)) do
       {:ok, {:existing, venue.id}}
     else
       _ -> {:invalid, "That venue isn't here. Pick a venue from the list."}
@@ -31,7 +32,7 @@ defmodule TableTime.Discord.VenueInput do
 
       name ->
         wanted = String.downcase(name)
-        venues = Scheduling.list_venues!(opts(context))
+        venues = Scheduling.list_venues!(TextFields.opts(context))
 
         case Enum.find(venues, &(String.downcase(&1.name) == wanted)) do
           nil -> {:ok, {:new, name}}
@@ -59,7 +60,7 @@ defmodule TableTime.Discord.VenueInput do
     [Venue, Session, Series]
     |> Ash.transact(fn ->
       # An error rolls the transaction back.
-      with {:ok, venue} <- Scheduling.create_venue(%{name: name}, opts(context)),
+      with {:ok, venue} <- Scheduling.create_venue(%{name: name}, TextFields.opts(context)),
            {:ok, record} <- fun.(venue.id) do
         record
       end
@@ -70,9 +71,12 @@ defmodule TableTime.Discord.VenueInput do
   def save({:existing, id}, _context, fun), do: result(fun.(id))
   def save(nil, _context, fun), do: result(fun.(nil))
 
+  @doc "Puts the venue in the params, unless it's left alone."
+  @spec with_venue(map(), String.t() | nil) :: map()
+  def with_venue(params, nil), do: params
+  def with_venue(params, venue_id), do: Map.put(params, :venue_id, venue_id)
+
   defp result({:ok, record}), do: {:ok, record}
   defp result({:error, %Ash.Error.Forbidden{} = error}), do: {:refused, ErrorText.from(error)}
   defp result({:error, error}), do: {:invalid, ErrorText.from(error)}
-
-  defp opts(%{guild: guild, actor: actor}), do: [actor: actor, tenant: guild]
 end

@@ -19,6 +19,7 @@ defmodule TableTime.Discord.SeriesInput do
   """
 
   alias TableTime.Discord.ErrorText
+  alias TableTime.Discord.TextFields
   alias TableTime.Discord.TimeInput
   alias TableTime.Discord.VenueInput
   alias TableTime.Scheduling
@@ -75,7 +76,7 @@ defmodule TableTime.Discord.SeriesInput do
       params = Map.merge(params, %{recurrence: rule, starts_on: starts_on})
 
       VenueInput.save(venue, context, fn venue_id ->
-        Scheduling.create_series(Map.put(params, :venue_id, venue_id), opts(context))
+        Scheduling.create_series(Map.put(params, :venue_id, venue_id), TextFields.opts(context))
       end)
     end
   end
@@ -92,7 +93,11 @@ defmodule TableTime.Discord.SeriesInput do
          {:ok, venue} <- VenueInput.resolve(fields["venue"], context),
          :ok <- check(series, params, venue, context, opts[:confirmed?] || false) do
       VenueInput.save(venue, context, fn venue_id ->
-        Scheduling.update_series(series, with_venue(params, venue_id), opts(context))
+        Scheduling.update_series(
+          series,
+          VenueInput.with_venue(params, venue_id),
+          TextFields.opts(context)
+        )
       end)
     end
   end
@@ -101,7 +106,7 @@ defmodule TableTime.Discord.SeriesInput do
   @spec editable(String.t(), context()) :: {:ok, Series.t()} | {:refused, String.t()}
   def editable(series_id, %{guild: guild, actor: actor} = context) do
     with {:ok, _} <- Ash.Type.cast_input(:uuid, series_id),
-         {:ok, series} <- Scheduling.get_series(series_id, opts(context)) do
+         {:ok, series} <- Scheduling.get_series(series_id, TextFields.opts(context)) do
       cond do
         series.status == :ended -> {:refused, "That series has ended."}
         Ash.can?({series, :update}, actor, tenant: guild) -> {:ok, series}
@@ -125,23 +130,16 @@ defmodule TableTime.Discord.SeriesInput do
 
   defp params(fields, tz) do
     with {:ok, times} <- times(fields),
-         {:ok, capacity} <- capacity(fields),
+         {:ok, capacity} <- TextFields.capacity(fields),
          {:ok, ends_on} <- last(fields, tz) do
       {:ok,
        fields
-       |> text_params()
+       |> TextFields.text_params([{"title", :title}, {"notes", :description}])
        |> Map.merge(times)
        |> Map.merge(capacity)
        |> Map.merge(ends_on)
        |> Map.merge(host(fields))}
     end
-  end
-
-  defp text_params(fields) do
-    for {field, param} <- [{"title", :title}, {"notes", :description}],
-        is_map_key(fields, field),
-        into: %{},
-        do: {param, blank_to_nil(fields[field])}
   end
 
   defp times(%{"time" => text}) do
@@ -153,23 +151,8 @@ defmodule TableTime.Discord.SeriesInput do
 
   defp times(_fields), do: {:ok, %{}}
 
-  defp capacity(%{"capacity" => text}) do
-    case blank_to_nil(text) do
-      nil ->
-        {:ok, %{capacity: nil}}
-
-      text ->
-        case Integer.parse(text) do
-          {number, ""} -> {:ok, %{capacity: number}}
-          _ -> {:invalid, "Capacity must be a whole number, or empty for no limit."}
-        end
-    end
-  end
-
-  defp capacity(_fields), do: {:ok, %{}}
-
   defp last(%{"last" => text}, tz) do
-    case blank_to_nil(text) do
+    case TextFields.blank_to_nil(text) do
       nil -> {:ok, %{ends_on: nil}}
       text -> with {:ok, date} <- date(text, tz), do: {:ok, %{ends_on: date}}
     end
@@ -178,7 +161,7 @@ defmodule TableTime.Discord.SeriesInput do
   defp last(_fields, _tz), do: {:ok, %{}}
 
   defp first(text, tz) do
-    case blank_to_nil(text) do
+    case TextFields.blank_to_nil(text) do
       nil -> {:ok, tz |> DateTime.now!() |> DateTime.to_date()}
       text -> date(text, tz)
     end
@@ -191,7 +174,7 @@ defmodule TableTime.Discord.SeriesInput do
     end
   end
 
-  defp host(%{"host" => id}), do: %{default_host_id: blank_to_nil(id)}
+  defp host(%{"host" => id}), do: %{default_host_id: TextFields.blank_to_nil(id)}
   defp host(_fields), do: %{}
 
   ## The rule
@@ -262,7 +245,7 @@ defmodule TableTime.Discord.SeriesInput do
         result =
           case Scheduling.create_venue(
                  %{name: name},
-                 opts(context) ++ [return_notifications?: true]
+                 TextFields.opts(context) ++ [return_notifications?: true]
                ) do
             {:ok, venue, _notifications} ->
               check(series, params, {:existing, venue.id}, context, false)
@@ -282,8 +265,8 @@ defmodule TableTime.Discord.SeriesInput do
       Ash.Changeset.for_update(
         series,
         :update,
-        with_venue(params, VenueInput.placeholder_id(venue)),
-        opts(context)
+        VenueInput.with_venue(params, VenueInput.placeholder_id(venue)),
+        TextFields.opts(context)
       )
 
     cond do
@@ -297,18 +280,4 @@ defmodule TableTime.Discord.SeriesInput do
         :ok
     end
   end
-
-  defp with_venue(params, nil), do: params
-  defp with_venue(params, venue_id), do: Map.put(params, :venue_id, venue_id)
-
-  defp blank_to_nil(nil), do: nil
-
-  defp blank_to_nil(text) do
-    case String.trim(text) do
-      "" -> nil
-      text -> text
-    end
-  end
-
-  defp opts(%{guild: guild, actor: actor}), do: [actor: actor, tenant: guild]
 end
