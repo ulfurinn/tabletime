@@ -36,6 +36,11 @@ defmodule TableTime.Discord.PromptPayloads do
   # Buttons in a message, the one for all of them included.
   @list_max 24
 
+  # Discord's limits are 4096 for an embed's description and 2000 for the
+  # content; room is left for the line saying how many more there are.
+  @description_max 4000
+  @content_max 2000
+
   @doc """
   The list of events catching up found: a numbered line each, the soonest
   first, with a Manage button, and a link for those that are sessions now.
@@ -59,29 +64,63 @@ defmodule TableTime.Discord.PromptPayloads do
     if asked == [] and sessions == [] do
       nil
     else
-      shown = asked |> Enum.take(@list_max) |> Enum.with_index(1)
+      numbered = asked |> Enum.take(@list_max) |> Enum.with_index(1)
+
+      # Lines that don't fit are shown once others are answered.
+      {shown, lines} =
+        numbered
+        |> Enum.map(&{&1, list_line(&1)})
+        |> fitting(@description_max)
+        |> Enum.unzip()
+
+      sessions =
+        sessions
+        |> Enum.map(&{&1, session_line(&1, guild)})
+        |> fitting(@description_max - length_of(lines))
+        |> Enum.map(&elem(&1, 1))
+
+      more = length(asked) - length(shown)
+      more = if more > 0, do: ["…and #{more} more, once these are answered."], else: []
+
       creators = asked |> Enum.map(&to_string(&1.creator_discord_id)) |> Enum.uniq()
+      {content, pinged} = list_content(asked, creators)
 
       %{
-        content: list_content(asked, creators),
-        embeds: [
-          %{
-            description:
-              Enum.map_join(shown, "\n", &list_line/1) <>
-                Enum.map_join(sessions, "", &("\n" <> session_line(&1, guild)))
-          }
-        ],
+        content: content,
+        embeds: [%{description: Enum.join(lines ++ more ++ sessions, "\n")}],
         components: list_buttons(shown, list, asked != []),
-        allowed_mentions: if(list.mentioned?, do: %{parse: []}, else: %{users: creators})
+        allowed_mentions: if(list.mentioned?, do: %{parse: []}, else: %{users: pinged})
       }
     end
   end
 
-  defp list_content([], _creators), do: "These events are sessions now."
+  # The longest run of lines from the start that fits, one newline each.
+  defp fitting(lines, budget) do
+    lines
+    |> Enum.reduce_while({[], budget}, fn {_, line} = item, {taken, left} ->
+      size = length_of([line])
+      if size <= left, do: {:cont, {[item | taken], left - size}}, else: {:halt, {taken, left}}
+    end)
+    |> elem(0)
+    |> Enum.reverse()
+  end
 
+  defp length_of(lines), do: Enum.sum_by(lines, &(String.length(&1) + 1))
+
+  defp list_content([], _creators), do: {"These events are sessions now.", []}
+
+  # Only those mentioned are pinged.
   defp list_content(asked, creators) do
-    "I found #{length(asked)} upcoming events that aren't sessions yet. " <>
-      "Shall I manage any of them as sessions? " <> Enum.map_join(creators, " ", &"<@#{&1}>")
+    text =
+      "I found #{length(asked)} upcoming events that aren't sessions yet. " <>
+        "Shall I manage any of them as sessions?"
+
+    mentioned =
+      creators
+      |> Enum.map(&{&1, " <@#{&1}>"})
+      |> fitting(@content_max - String.length(text))
+
+    {text <> Enum.map_join(mentioned, &elem(&1, 1)), Enum.map(mentioned, &elem(&1, 0))}
   end
 
   defp list_line({prompt, n}) do
