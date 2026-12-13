@@ -1,9 +1,14 @@
 defmodule TableTime.Discord.Handlers.Suggestions do
-  @moduledoc "Autocomplete for the venue, session and series options, and a series' nights."
+  @moduledoc """
+  Autocomplete for the venue, session and series options, a series' nights,
+  and how a typed start and end were read.
+  """
 
+  alias TableTime.Discord.Booking
   alias TableTime.Discord.Payloads
   alias TableTime.Discord.Response
   alias TableTime.Discord.SeriesInput
+  alias TableTime.Discord.TimeInput
   alias TableTime.Scheduling
   alias TableTime.Scheduling.Recurrence
 
@@ -21,7 +26,88 @@ defmodule TableTime.Discord.Handlers.Suggestions do
   def handle(%{focused: {"from", typed}, options: options}, context),
     do: Response.choices(nights(options["series"], String.downcase(typed || ""), context))
 
+  def handle(%{focused: {"start", typed}, options: options}, context) do
+    {tz, _current} = times_of(options, context)
+    Response.choices(start(String.trim(typed || ""), tz))
+  end
+
+  def handle(%{focused: {"end", typed}, options: options}, context) do
+    {tz, current} = times_of(options, context)
+
+    starts =
+      case options["start"] do
+        nil -> {:ok, current}
+        typed -> TimeInput.parse_start(typed, tz)
+      end
+
+    case {String.trim(typed || ""), starts} do
+      {"", _} -> Response.choices([])
+      {typed, {:ok, %NaiveDateTime{} = starts}} -> Response.choices(ending(typed, starts, tz))
+      _no_start -> Response.choices([])
+    end
+  end
+
   def handle(_interaction, _context), do: Response.choices([])
+
+  # The time zone times are read in, and the start a typed end goes from: the
+  # session's when changing one, else the server's and none.
+  defp times_of(%{"session" => id}, context) when is_binary(id) do
+    case Booking.editable(id, context) do
+      {:ok, session} ->
+        starts =
+          session.starts_at |> DateTime.shift_zone!(session.timezone) |> DateTime.to_naive()
+
+        {session.timezone, starts}
+
+      {:refused, _} ->
+        times_of(%{}, context)
+    end
+  end
+
+  defp times_of(_options, %{guild: guild}), do: {guild.default_timezone, nil}
+
+  # One choice: how it was read, sent back in a form that reads the same; or
+  # why it couldn't be, sending what's typed as it is.
+  defp start("", _tz), do: []
+
+  defp start(typed, tz) do
+    case TimeInput.parse_start(typed, tz) do
+      {:ok, starts} -> [{long(starts), TimeInput.format_start(starts)}]
+      {:error, message} -> [{message, typed}]
+    end
+  end
+
+  defp ending(typed, starts, tz) do
+    case TimeInput.parse_end(typed, starts, tz) do
+      {:ok, ends} ->
+        [{"#{long(ends)} · #{lasting(starts, ends, tz)}", TimeInput.format_end(ends, starts, tz)}]
+
+      {:error, message} ->
+        [{message, typed}]
+    end
+  end
+
+  defp long(naive), do: Calendar.strftime(naive, "%a %-d %b %Y, %H:%M")
+
+  # The time that passes, across clock changes too.
+  defp lasting(starts, ends, tz) do
+    minutes = DateTime.diff(instant(ends, tz), instant(starts, tz), :minute)
+
+    case {div(minutes, 60), rem(minutes, 60)} do
+      {0, m} -> "#{m}m"
+      {h, 0} -> "#{h}h"
+      {h, m} -> "#{h}h #{m}m"
+    end
+  end
+
+  # As `TimeInput` reads a wall-clock time: one that happens twice is the first.
+  defp instant(naive, tz) do
+    case DateTime.from_naive(naive, tz) do
+      {:ok, time} -> time
+      {:ambiguous, first, _second} -> first
+      {:gap, _before, just_after} -> just_after
+    end
+  end
 
   defp venues(typed, context) do
     wanted = String.downcase(typed)

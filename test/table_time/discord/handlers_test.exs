@@ -227,6 +227,67 @@ defmodule TableTime.Discord.HandlersTest do
     end
   end
 
+  describe "suggested times" do
+    defp suggest(ctx, subcommand, {_name, _typed} = focused, others \\ %{}) do
+      ctx.guild
+      |> autocomplete(["tabletime", subcommand], focused, ctx.member)
+      |> Map.update!(:options, &Map.merge(others, &1))
+      |> interact()
+      |> choices()
+    end
+
+    test "say how a start was read", ctx do
+      assert suggest(ctx, "book", {"start", "2027-01-15 19:00"}) ==
+               [%{"name" => "Fri 15 Jan 2027, 19:00", "value" => "2027-01-15 19:00"}]
+
+      assert suggest(ctx, "book", {"start", " "}) == []
+    end
+
+    test "say when a start can't be read, and still take what's typed", ctx do
+      assert [%{"name" => name, "value" => "soon"}] = suggest(ctx, "book", {"start", "soon"})
+      assert name =~ "I couldn't read that start"
+      assert String.length(name) <= 100
+    end
+
+    test "say how an end was read, and how long that is", ctx do
+      start = %{"start" => "2027-01-15 19:00"}
+
+      assert suggest(ctx, "book", {"end", "+4h"}, start) ==
+               [%{"name" => "Fri 15 Jan 2027, 23:00 · 4h", "value" => "23:00"}]
+
+      assert [%{"name" => "Sat 16 Jan 2027, 01:30 · 6h 30m"}] =
+               suggest(ctx, "book", {"end", "1:30"}, start)
+
+      assert [%{"name" => "I couldn't read that end" <> _, "value" => "late"}] =
+               suggest(ctx, "book", {"end", "late"}, start)
+    end
+
+    test "an end over a clock change counts the hours that pass", ctx do
+      start = %{"start" => "2027-03-27 22:00"}
+
+      assert [%{"name" => "Sun 28 Mar 2027, 03:00 · 4h"}] =
+               suggest(ctx, "book", {"end", "+4h"}, start)
+    end
+
+    test "an end needs a start that can be read", ctx do
+      assert suggest(ctx, "book", {"end", "23:00"}) == []
+      assert suggest(ctx, "book", {"end", "23:00"}, %{"start" => "soon"}) == []
+    end
+
+    test "when changing a session, an end goes from its start unless another is typed", ctx do
+      session = session_fixture(ctx.guild, ctx.host)
+      day = Calendar.strftime(local_in(7, 18), "%a %-d %b %Y")
+
+      assert suggest(ctx, "edit", {"end", "22:00"}, %{"session" => session.id}) ==
+               [%{"name" => "#{day}, 22:00 · 4h", "value" => "22:00"}]
+
+      others = %{"session" => session.id, "start" => "2027-01-15 19:00"}
+
+      assert [%{"name" => "Fri 15 Jan 2027, 22:00 · 3h"}] =
+               suggest(ctx, "edit", {"end", "22:00"}, others)
+    end
+  end
+
   test "a capacity out of range is refused in so many words", ctx do
     for {capacity, text} <- [{"0", "Capacity must be"}, {"99999", "10000"}] do
       response = submit(ctx, book_form(ctx, "Somewhere"), fields(%{"capacity" => capacity}))
