@@ -22,6 +22,36 @@ defmodule TableTime.Discord.CommandsTest do
              ]
   end
 
+  # The form's lengths, so that "Try again" can always open it.
+  @session_fields [
+    %{name: "title", type: 3, required: false, max_length: 100},
+    %{name: "start", type: 3, required: false, max_length: 100, autocomplete: true},
+    %{name: "end", type: 3, required: false, max_length: 100, autocomplete: true},
+    %{name: "capacity", type: 3, required: false, max_length: 5},
+    %{name: "notes", type: 3, required: false, max_length: 4000}
+  ]
+
+  defp subcommand(name), do: Enum.find(command("tabletime").options, &(&1.name == name))
+
+  defp shape(options) do
+    for option <- options,
+        do: Map.take(option, [:name, :type, :required, :max_length, :autocomplete])
+  end
+
+  test "book takes the venue, and the rest of a session optionally" do
+    assert shape(subcommand("book").options) ==
+             [%{name: "venue", type: 3, required: true, autocomplete: true} | @session_fields]
+  end
+
+  test "edit takes the session, and what to change optionally" do
+    assert shape(subcommand("edit").options) ==
+             [
+               %{name: "session", type: 3, required: true, autocomplete: true},
+               %{name: "venue", type: 3, required: false, autocomplete: true}
+               | @session_fields
+             ]
+  end
+
   test "series is a group of subcommands" do
     group = Enum.find(command("tabletime").options, &(&1.name == "series"))
 

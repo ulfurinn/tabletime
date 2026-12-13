@@ -107,6 +107,7 @@ defmodule TableTime.Discord.Commands do
                 required: true,
                 autocomplete: true
               }
+              | session_fields()
             ]
           },
           %{
@@ -122,6 +123,7 @@ defmodule TableTime.Discord.Commands do
                 required: false,
                 autocomplete: true
               }
+              | session_fields()
             ]
           },
           %{
@@ -237,6 +239,29 @@ defmodule TableTime.Discord.Commands do
       type: @string,
       required: true,
       autocomplete: true
+    }
+  end
+
+  # A session typed out instead of in the form: with all of title, start and
+  # end it's booked at once. The form's lengths, so that it can always open.
+  defp session_fields do
+    [
+      text_option("title", "What's played, e.g. Game night", 100),
+      text_option("start", "e.g. fri 19:00, tomorrow 7pm or 4 dec 19:00", 100)
+      |> Map.put(:autocomplete, true),
+      text_option("end", "e.g. 23:00 or +4h", 100) |> Map.put(:autocomplete, true),
+      text_option("capacity", "How many can join", 5),
+      text_option("notes", "Anything people should know", 4000)
+    ]
+  end
+
+  defp text_option(name, description, max_length) do
+    %{
+      name: name,
+      description: description,
+      type: @string,
+      required: false,
+      max_length: max_length
     }
   end
 
