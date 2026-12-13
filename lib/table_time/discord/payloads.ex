@@ -11,13 +11,19 @@ defmodule TableTime.Discord.Payloads do
 
   @doc "What a session needs loaded."
   def loads,
-    do: [:going_count, :interested_count, venue: [:name, :address], host: [:display_name]]
+    do: [
+      :going_count,
+      :interested_count,
+      :day_pending?,
+      venue: [:name, :address],
+      host: [:display_name]
+    ]
 
   @doc "The scheduled event, as `POST`ed."
   @spec event(map(), map()) :: map()
   def event(session, guild) do
     %{
-      name: truncate(session.title, 100),
+      name: title(session, 100),
       description: truncate(event_description(session, guild), 1000),
       privacy_level: @guild_only,
       entity_type: @external,
@@ -71,8 +77,9 @@ defmodule TableTime.Discord.Payloads do
     end
   end
 
-  # Discord has no way to escape brackets in a link's text.
-  defp in_link(text),
+  @doc "`text` for a link's text: Discord has no way to escape brackets in it."
+  @spec in_link(String.t()) :: String.t()
+  def in_link(text),
     do: text |> truncate(100) |> String.replace("[", "(") |> String.replace("]", ")")
 
   @doc "The session's page."
@@ -101,6 +108,14 @@ defmodule TableTime.Discord.Payloads do
 
   defp size(text), do: div(byte_size(:unicode.characters_to_binary(text, :utf8, :utf16)), 2)
 
+  @pending " (day to be decided)"
+
+  # While a poll is open on the session's day, its date is only a placeholder.
+  defp title(%{day_pending?: true} = session, limit),
+    do: truncate(session.title, limit - size(@pending)) <> @pending
+
+  defp title(session, limit), do: truncate(session.title, limit)
+
   defp event_description(session, guild) do
     link = url(session, guild)
     details = [session.description, games(session)] |> Enum.reject(&(&1 in [nil, ""]))
@@ -111,7 +126,7 @@ defmodule TableTime.Discord.Payloads do
 
   defp embed(session, guild) do
     %{
-      title: truncate(session.title, 256),
+      title: title(session, 256),
       url: url(session, guild),
       description: truncate(session.description || "", 2000),
       color: if(session.status == :cancelled, do: 0x999999, else: 0x2A9D8F),

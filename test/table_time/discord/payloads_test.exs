@@ -64,6 +64,16 @@ defmodule TableTime.Discord.PayloadsTest do
     assert buttons["leave:#{session.id}"]
   end
 
+  test "a session whose day is being voted on says so in its title", ctx do
+    session = loaded(ctx, %{title: "Night"})
+    dates = Enum.map([5, 6], &Date.add(Date.utc_today(), &1))
+    date_poll_fixture(ctx.guild, ctx.host, session, dates)
+    session = Ash.load!(session, Payloads.loads(), tenant: ctx.guild, authorize?: false)
+
+    assert Payloads.event(session, ctx.guild).name == "Night (day to be decided)"
+    assert [%{title: "Night (day to be decided)"}] = Payloads.message(session, ctx.guild).embeds
+  end
+
   test "Join is disabled when full", ctx do
     session = loaded(ctx, %{capacity: 1})
     Scheduling.join_session!(session.id, actor: ctx.host, tenant: ctx.guild, authorize?: false)

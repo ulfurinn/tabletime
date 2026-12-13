@@ -13,7 +13,7 @@ defmodule TableTime.Discord.Handlers.Sessions do
       Scheduling.list_upcoming_sessions!(
         actor: actor,
         tenant: guild,
-        load: [:going_count, :venue]
+        load: [:going_count, :venue, :day_pending?]
       )
 
     case sessions do
@@ -45,13 +45,14 @@ defmodule TableTime.Discord.Handlers.Sessions do
   end
 
   defp line(session, guild) do
-    title = session.title |> Payloads.truncate(60) |> in_link()
+    title = session.title |> Payloads.truncate(60) |> Payloads.in_link()
     venue = Payloads.truncate(session.venue.name, 30)
 
     "[#{title}](<#{Payloads.url(session, guild)}>) · " <>
-      "<t:#{DateTime.to_unix(session.starts_at)}:F> · #{venue} · #{session.going_count} going"
+      "#{when_(session)} · #{venue} · #{session.going_count} going"
   end
 
-  # Discord has no way to escape brackets in a link's text.
-  defp in_link(text), do: String.replace(text, ["[", "]"], &%{"[" => "(", "]" => ")"}[&1])
+  # A session on a poll has a day only for now.
+  defp when_(%{day_pending?: true}), do: "day to be decided"
+  defp when_(session), do: "<t:#{DateTime.to_unix(session.starts_at)}:F>"
 end

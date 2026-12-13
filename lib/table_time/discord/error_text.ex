@@ -25,8 +25,11 @@ defmodule TableTime.Discord.ErrorText do
 
   defp sentence(_error), do: "That didn't work."
 
-  # Messages about the session itself are whole sentences already.
-  defp prefix(field) when field in [nil, :session_id, :status, :default_timezone], do: ""
+  # Messages about the session itself, and a poll's refusals of a vote, are
+  # whole sentences already.
+  defp prefix(field) when field in [nil, :session_id, :status, :default_timezone, :option_id],
+    do: ""
+
   defp prefix(field), do: "#{name(field)} "
 
   defp name(field) when field in [:starts_at, :starts_at_local], do: "start"

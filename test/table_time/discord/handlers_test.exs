@@ -658,4 +658,39 @@ defmodule TableTime.Discord.HandlersTest do
       assert list(ctx) =~ "No upcoming sessions"
     end
   end
+
+  describe "voting on a poll's day" do
+    setup ctx do
+      session = session_fixture(ctx.guild, ctx.host, %{venue_id: ctx.venue.id})
+      dates = Enum.map([5, 6], &Date.add(Date.utc_today(), &1))
+      date_poll_fixture(ctx.guild, ctx.host, session, dates)
+      %{poll: Scheduling.get_open_poll!(session.id, actor: ctx.host, tenant: ctx.guild)}
+    end
+
+    defp vote(ctx, option),
+      do: text(interact(component(ctx.guild, "vote:#{option.id}", ctx.member)))
+
+    defp day(option), do: Calendar.strftime(option.date, "%a %-d %b")
+
+    test "pressing a day votes, pressing again takes it back", ctx do
+      [option | _] = ctx.poll.options
+
+      assert vote(ctx, option) == "You voted for #{day(option)}."
+      assert vote(ctx, option) == "You took back your vote for #{day(option)}."
+    end
+
+    test "pressing a day on a closed poll says the vote is over", ctx do
+      [option | _] = ctx.poll.options
+      Scheduling.cancel_date_poll!(ctx.poll, actor: ctx.host, tenant: ctx.guild)
+
+      assert vote(ctx, option) == "The vote is over."
+    end
+
+    test "pressing a day that has started says so", ctx do
+      [option | _] = ctx.poll.options
+      TableTime.TimeTravel.set(option, date: Date.add(Date.utc_today(), -1))
+
+      assert vote(ctx, option) == "That day has already started."
+    end
+  end
 end

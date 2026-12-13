@@ -68,6 +68,23 @@ defmodule TableTime.Scheduling.DatePoll do
         scheduler_module_name __MODULE__.Close.Scheduler
         where expr(status == :open and closes_at <= now())
       end
+
+      # Like the session's: runs on the bot node, where the `discord` queue is.
+      trigger :sync_discord do
+        action :sync_to_discord
+        read_action :for_triggers
+        queue :discord
+        scheduler_queue :discord
+        scheduler_cron "* * * * *"
+        max_attempts 5
+        worker_module_name __MODULE__.SyncDiscord.Worker
+        scheduler_module_name __MODULE__.SyncDiscord.Scheduler
+
+        where expr(
+                sync_version > discord_synced_version and guild.active? and
+                  not is_nil(guild.booking_channel_id)
+              )
+      end
     end
   end
 
@@ -85,6 +102,18 @@ defmodule TableTime.Scheduling.DatePoll do
       description "Decides the poll by its votes once its deadline has passed."
       argument :primary_key, :map, allow_nil?: false
       run fn input, _context -> close(input.arguments.primary_key["id"], input.tenant) end
+    end
+
+    # Calls Discord, so it runs without holding a transaction or a lock; see
+    # `Session :sync_to_discord`.
+    action :sync_to_discord do
+      argument :primary_key, :map, allow_nil?: false
+
+      run fn input, _context ->
+        input.arguments.primary_key["id"]
+        |> TableTime.Discord.PollSync.run(input.tenant)
+        |> TableTime.Discord.JobResult.to_action()
+      end
     end
 
     read :open_for_session do
@@ -105,6 +134,7 @@ defmodule TableTime.Scheduling.DatePoll do
       validate Validations.PollDates
       change Changes.CreatePollOptions
       change Changes.MarkDayPending
+      change run_oban_trigger(:sync_discord)
     end
 
     update :decide do
@@ -126,7 +156,7 @@ defmodule TableTime.Scheduling.DatePoll do
       # deadline job, it stays nil.
       change relate_actor(:decided_by, allow_nil?: true)
       change Changes.DecidePoll
-      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.BumpSyncVersion
       change Changes.MarkDaySettled
     end
 
@@ -137,7 +167,7 @@ defmodule TableTime.Scheduling.DatePoll do
       change filter(expr(status == :open))
       validate Validations.PollCancellable
       change transition_state(:cancelled)
-      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.BumpSyncVersion
       change Changes.MarkDaySettled
     end
 
@@ -149,7 +179,7 @@ defmodule TableTime.Scheduling.DatePoll do
 
       change filter(expr(status == :open))
       change transition_state(:cancelled)
-      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.BumpSyncVersion
       change Changes.MarkDaySettled
 
       change after_action(fn changeset, poll, _context ->
@@ -167,7 +197,18 @@ defmodule TableTime.Scheduling.DatePoll do
 
     update :request_sync do
       description "Marks the poll for a Discord sync after a vote."
-      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.BumpSyncVersion
+    end
+
+    update :record_discord_ids do
+      description "Keeps the IDs of the poll message as soon as it exists, so that a retry edits it."
+      accept [:discord_message_id, :discord_channel_id]
+    end
+
+    update :mark_synced do
+      description "Records that Discord shows the poll as it was at `version`."
+      argument :version, :integer, allow_nil?: false
+      change set_attribute(:discord_synced_version, arg(:version))
     end
   end
 
@@ -186,7 +227,14 @@ defmodule TableTime.Scheduling.DatePoll do
       authorize_if TableTime.Scheduling.Checks.CanEditSession
     end
 
-    policy action([:close, :abandon, :request_sync]) do
+    policy action([
+             :close,
+             :abandon,
+             :request_sync,
+             :sync_to_discord,
+             :record_discord_ids,
+             :mark_synced
+           ]) do
       forbid_if always()
     end
   end

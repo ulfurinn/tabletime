@@ -1,8 +1,8 @@
 defmodule TableTime.Discord.MessageSync do
   @moduledoc """
   Keeps a record's own message in the booking channel as the record wants it:
-  the part of `TableTime.Discord.SessionSync` that another record with a
-  message of its own can share.
+  the part `TableTime.Discord.SessionSync` and `TableTime.Discord.PollSync`
+  share.
 
   The record has `discord_message_id`, `discord_channel_id` and
   `discord_synced_version`, and the internal actions `:record_discord_ids`

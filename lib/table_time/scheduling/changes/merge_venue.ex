@@ -8,7 +8,8 @@ defmodule TableTime.Scheduling.Changes.MergeVenue do
 
   require Ash.Query
 
-  alias TableTime.Scheduling.{Series, Session, Venue}
+  alias TableTime.Scheduling.Changes.RequestPollSync
+  alias TableTime.Scheduling.{DatePoll, Series, Session, Venue}
 
   @impl true
   def change(changeset, _opts, _context) do
@@ -36,6 +37,15 @@ defmodule TableTime.Scheduling.Changes.MergeVenue do
             %{venue_id: into_id},
             opts ++ [strategy: [:atomic, :stream]]
           )
+
+          # Its open polls' messages show the venue. Locked before their
+          # sessions, the order a poll's decision locks them in.
+          {:ok, polls} =
+            DatePoll
+            |> Ash.Query.filter(status == :open and session.venue_id == ^venue_id)
+            |> RequestPollSync.lock_and_read(changeset.tenant)
+
+          RequestPollSync.request(polls, changeset.tenant)
 
           Session
           |> Ash.Query.filter(venue_id == ^venue_id)

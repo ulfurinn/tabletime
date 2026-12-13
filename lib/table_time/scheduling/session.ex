@@ -305,6 +305,7 @@ defmodule TableTime.Scheduling.Session do
       change Changes.FlagLateChange
       change {Changes.BumpCalendarVersion, when_shown?: true}
       change Changes.BumpSyncVersion
+      change Changes.RequestPollSync
     end
 
     # `update` for edits to a whole series: the same, except that the night
@@ -328,6 +329,7 @@ defmodule TableTime.Scheduling.Session do
       change Changes.FlagLateChange
       change {Changes.BumpCalendarVersion, when_shown?: true}
       change Changes.BumpSyncVersion
+      change Changes.RequestPollSync
     end
 
     destroy :remove_occurrence do

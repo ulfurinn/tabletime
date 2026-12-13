@@ -39,6 +39,7 @@ defmodule TableTime.Discord.Interactions do
     "join" => Handlers.Participation,
     "leave" => Handlers.Participation,
     "host" => Handlers.Participation,
+    "vote" => Handlers.PollVote,
     "form" => Handlers.Form,
     "retry" => Handlers.Form,
     "confirm" => Handlers.Form,
