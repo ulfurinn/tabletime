@@ -61,8 +61,8 @@ defmodule TableTime.Discord.Event do
   def forget(session, guild) do
     session
     |> Ash.Changeset.for_update(
-      :record_discord_ids,
-      %{discord_event_id: nil, discord_event_starts_at: nil},
+      :forget_event,
+      %{},
       tenant: guild,
       authorize?: false
     )

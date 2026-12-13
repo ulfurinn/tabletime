@@ -433,6 +433,28 @@ defmodule TableTime.Scheduling.Session do
       ]
     end
 
+    update :forget_event do
+      description "Drops the link to an event that's over or gone, with what it looked like."
+      change set_attribute(:discord_event_id, nil)
+      change set_attribute(:discord_event_starts_at, nil)
+      change set_attribute(:discord_event_name, nil)
+      change set_attribute(:discord_event_description, nil)
+      change set_attribute(:discord_event_location, nil)
+      change set_attribute(:discord_event_ends_at, nil)
+    end
+
+    update :record_event_baseline do
+      description "Keeps what the Discord event looks like now that the two sides agree."
+
+      accept [
+        :discord_event_name,
+        :discord_event_description,
+        :discord_event_location,
+        :discord_event_starts_at,
+        :discord_event_ends_at
+      ]
+    end
+
     update :mark_nudged do
       description "Records that the channel was asked to find a host."
       change set_attribute(:nudged_at, &DateTime.utc_now/0)
@@ -507,6 +529,8 @@ defmodule TableTime.Scheduling.Session do
              :move_to_day,
              :poll_closed,
              :record_discord_ids,
+             :record_event_baseline,
+             :forget_event,
              :mark_synced,
              :mark_announced
            ]) do
@@ -627,6 +651,14 @@ defmodule TableTime.Scheduling.Session do
     attribute :discord_event_starts_at, :utc_datetime do
       description "The start the Discord event has. Once that has passed, Discord won't move it."
     end
+
+    # The event as Discord last had it when the two sides agreed, with
+    # `discord_event_starts_at`: an edit made on Discord since shows as a
+    # difference from these. No name means no baseline (older sessions).
+    attribute :discord_event_name, :string
+    attribute :discord_event_description, :string
+    attribute :discord_event_location, :string
+    attribute :discord_event_ends_at, :utc_datetime
 
     attribute :discord_message_id, :integer do
       public? true

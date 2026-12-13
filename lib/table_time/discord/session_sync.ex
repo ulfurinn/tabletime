@@ -20,6 +20,7 @@ defmodule TableTime.Discord.SessionSync do
   alias TableTime.Discord.API
   alias TableTime.Discord.Error
   alias TableTime.Discord.Event
+  alias TableTime.Discord.EventFields
   alias TableTime.Discord.MessageSync
   alias TableTime.Discord.Payloads
   alias TableTime.Scheduling
@@ -91,12 +92,9 @@ defmodule TableTime.Discord.SessionSync do
 
   defp create_event(session, guild) do
     case API.create_event(guild.discord_id, Payloads.event(session, guild)) do
-      {:ok, %{"id" => id}} ->
-        {:ok,
-         record(session, guild, %{
-           discord_event_id: String.to_integer(id),
-           discord_event_starts_at: session.starts_at
-         })}
+      {:ok, %{"id" => id} = answer} ->
+        session = record(session, guild, %{discord_event_id: String.to_integer(id)})
+        {:ok, record_baseline(session, guild, answer)}
 
       {:error, error} ->
         refused(error, session, guild)
@@ -105,8 +103,8 @@ defmodule TableTime.Discord.SessionSync do
 
   defp update_event(session, guild, event) do
     case API.update_event(guild.discord_id, session.discord_event_id, event) do
-      {:ok, _} ->
-        {:ok, record(session, guild, %{discord_event_starts_at: session.starts_at})}
+      {:ok, answer} ->
+        {:ok, record_baseline(session, guild, answer)}
 
       {:error, error} ->
         if Event.gone?(error) do
@@ -306,6 +304,20 @@ defmodule TableTime.Discord.SessionSync do
   defp refused(error, session, guild), do: MessageSync.refused(error, session, guild, "session")
 
   defp record(session, guild, ids), do: update!(session, guild, :record_discord_ids, ids)
+
+  # What Discord answered is what it has now. The start falls back to the
+  # session's, which is what was sent, should an answer leave it out.
+  defp record_baseline(session, guild, answer) do
+    baseline = answer |> EventFields.from_rest() |> EventFields.baseline()
+
+    update!(session, guild, :record_event_baseline, %{
+      discord_event_name: baseline.name,
+      discord_event_description: baseline.description,
+      discord_event_location: baseline.location,
+      discord_event_starts_at: baseline.starts_at || session.starts_at,
+      discord_event_ends_at: baseline.ends_at
+    })
+  end
 
   defp update!(%Session{} = session, guild, action, params),
     do: MessageSync.update!(session, guild, action, params)

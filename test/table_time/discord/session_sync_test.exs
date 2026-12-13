@@ -90,6 +90,66 @@ defmodule TableTime.Discord.SessionSyncTest do
     refute_received {:discord, :post, _, _}
   end
 
+  describe "the event's baseline" do
+    defp answered(id, body),
+      do:
+        {200,
+         Map.merge(body, %{
+           "id" => id,
+           "description" => "As Discord has it",
+           "entity_metadata" => %{"location" => "Somewhere"}
+         })}
+
+    test "is what Discord answered when the event was made", ctx do
+      session = session_fixture(ctx.guild, ctx.host)
+
+      stub_rest(fn
+        :post, ["guilds", _, "scheduled-events"], body -> answered("500", body)
+        :post, ["channels", _, "messages"], _ -> {200, %{"id" => "600"}}
+      end)
+
+      assert :ok = run(ctx, session)
+      session = reload(ctx, session)
+
+      assert session.discord_event_name == "Game night"
+      assert session.discord_event_description == "As Discord has it"
+      assert session.discord_event_location == "Somewhere"
+      assert session.discord_event_starts_at == session.starts_at
+      assert session.discord_event_ends_at == session.ends_at
+    end
+
+    test "is what Discord answered when the event was changed", ctx do
+      session = synced(ctx, session_fixture(ctx.guild, ctx.host))
+
+      Scheduling.update_session!(session, %{title: "Renamed"},
+        tenant: ctx.guild,
+        authorize?: false
+      )
+
+      stub_rest(fn
+        :patch, ["guilds" | _], body -> answered("500", body)
+        :patch, _, _ -> {200, %{}}
+      end)
+
+      assert :ok = run(ctx, session)
+      session = reload(ctx, session)
+      assert session.discord_event_name == "Renamed"
+      assert session.discord_event_location == "Somewhere"
+    end
+
+    test "is forgotten with the event", ctx do
+      session = synced(ctx, session_fixture(ctx.guild, ctx.host))
+      Ash.Seed.update!(session, %{discord_event_name: "Game night"})
+
+      session = TableTime.Discord.Event.forget(reload(ctx, session), ctx.guild)
+
+      assert session.discord_event_name == nil
+      assert session.discord_event_description == nil
+      assert session.discord_event_location == nil
+      assert session.discord_event_ends_at == nil
+    end
+  end
+
   test "an up-to-date session isn't sent again", ctx do
     session = synced(ctx, session_fixture(ctx.guild, ctx.host))
 
