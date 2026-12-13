@@ -134,4 +134,64 @@ defmodule TableTime.Discord.PayloadsTest do
 
   # Discord counts UTF-16 code units.
   defp size(text), do: div(byte_size(:unicode.characters_to_binary(text, :utf8, :utf16)), 2)
+
+  describe "reading an event back" do
+    test "the event's fields are what's sent", ctx do
+      session = loaded(ctx, %{title: "Night", description: "Bring snacks"})
+      event = Payloads.event(session, ctx.guild)
+      fields = Payloads.event_fields(session, ctx.guild)
+
+      assert fields.name == event.name
+      assert fields.description == event.description
+      assert fields.location == event.entity_metadata.location
+      assert fields.starts_at == session.starts_at
+      assert fields.ends_at == session.ends_at
+    end
+
+    test "our link and the planned games are taken off the description", ctx do
+      session = loaded(ctx, %{title: "Night", planned_games: ["Azul"]})
+      url = Payloads.url(session, ctx.guild)
+      discord = %{description: "#{url}\n\nBring snacks\n\nAzul"}
+
+      assert Payloads.read_back(discord, session, ctx.guild) == %{description: "Bring snacks"}
+    end
+
+    test "a description of only our link is none", ctx do
+      session = loaded(ctx, %{title: "Night"})
+      discord = %{description: Payloads.url(session, ctx.guild)}
+
+      assert Payloads.read_back(discord, session, ctx.guild) == %{description: nil}
+    end
+
+    test "a description that didn't fit isn't read back", ctx do
+      session = loaded(ctx, %{title: "Night", description: String.duplicate("a", 1000)})
+      assert Payloads.read_back(%{description: "short"}, session, ctx.guild) == %{}
+    end
+
+    test "the day-pending mark is taken off the name", ctx do
+      session = %{loaded(ctx, %{title: "Night"}) | day_pending?: true}
+      discord = %{name: "Friday (day to be decided)"}
+
+      assert Payloads.read_back(discord, session, ctx.guild) == %{title: "Friday"}
+    end
+
+    test "a name of 100 UTF-16 units with emoji fits", ctx do
+      title = String.duplicate("🎲", 50)
+      session = loaded(ctx, %{title: title})
+
+      assert Payloads.read_back(%{name: "🎲"}, session, ctx.guild) == %{title: "🎲"}
+    end
+
+    test "times and the location are passed through", ctx do
+      session = loaded(ctx, %{title: "Night"})
+
+      discord = %{
+        location: "Home",
+        starts_at: ~U[2026-12-20 17:00:00Z],
+        ends_at: ~U[2026-12-20 22:00:00Z]
+      }
+
+      assert Payloads.read_back(discord, session, ctx.guild) == discord
+    end
+  end
 end

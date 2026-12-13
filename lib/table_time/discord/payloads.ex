@@ -9,6 +9,14 @@ defmodule TableTime.Discord.Payloads do
   @external 3
   @guild_only 2
 
+  # Discord's limits for an event, in UTF-16 units.
+  @name_max 100
+  @description_max 1000
+  @location_max 100
+
+  # On the name while a poll is open on the session's day.
+  @pending " (day to be decided)"
+
   @doc "What a session needs loaded."
   def loads,
     do: [
@@ -23,15 +31,78 @@ defmodule TableTime.Discord.Payloads do
   @spec event(map(), map()) :: map()
   def event(session, guild) do
     %{
-      name: title(session, 100),
-      description: truncate(event_description(session, guild), 1000),
+      name: title(session, @name_max),
+      description: truncate(event_description(session, guild), @description_max),
       privacy_level: @guild_only,
       entity_type: @external,
-      entity_metadata: %{location: truncate(location(session.venue), 100)},
+      entity_metadata: %{location: truncate(location(session.venue), @location_max)},
       scheduled_start_time: DateTime.to_iso8601(session.starts_at),
       scheduled_end_time: DateTime.to_iso8601(session.ends_at)
     }
   end
+
+  @doc "What `event/2` sends, as `TableTime.Discord.EventFields.baseline/1` has it."
+  @spec event_fields(map(), map()) :: map()
+  def event_fields(session, guild) do
+    %{
+      name: title(session, @name_max),
+      description: truncate(event_description(session, guild), @description_max),
+      location: truncate(location(session.venue), @location_max),
+      starts_at: session.starts_at,
+      ends_at: session.ends_at
+    }
+  end
+
+  @doc """
+  The session's side of fields pulled from its Discord event: the name
+  without the day-pending mark, the description without our link and games.
+  A field Discord only had cut short is left out: taking it back would lose
+  the rest. The location is still text, for a venue to be found by.
+  """
+  @spec read_back(map(), map(), map()) :: map()
+  def read_back(discord, session, guild) do
+    Enum.reduce(discord, %{}, fn
+      {:name, name}, acc ->
+        if fits?(event_title(session), @name_max),
+          do: Map.put(acc, :title, String.replace_suffix(name, @pending, "")),
+          else: acc
+
+      {:description, text}, acc ->
+        if fits?(event_description(session, guild), @description_max),
+          do: Map.put(acc, :description, description_back(text, session, guild)),
+          else: acc
+
+      {field, value}, acc ->
+        Map.put(acc, field, value)
+    end)
+  end
+
+  defp event_title(%{day_pending?: true} = session), do: session.title <> @pending
+  defp event_title(session), do: session.title
+
+  defp description_back(text, session, guild) do
+    url = url(session, guild)
+
+    text =
+      cond do
+        text == url -> ""
+        String.starts_with?(text, url <> "\n\n") -> String.replace_prefix(text, url <> "\n\n", "")
+        true -> text
+      end
+
+    text =
+      case games(session) do
+        nil -> text
+        games -> text |> String.replace_suffix("\n\n" <> games, "") |> drop_if(games)
+      end
+
+    case String.trim(text) do
+      "" -> nil
+      text -> text
+    end
+  end
+
+  defp drop_if(text, games), do: if(text == games, do: "", else: text)
 
   @doc "The session message, with Join, Leave and Host this while they make sense."
   @spec message(map(), map()) :: map()
@@ -107,8 +178,6 @@ defmodule TableTime.Discord.Payloads do
   end
 
   defp size(text), do: div(byte_size(:unicode.characters_to_binary(text, :utf8, :utf16)), 2)
-
-  @pending " (day to be decided)"
 
   # While a poll is open on the session's day, its date is only a placeholder.
   defp title(%{day_pending?: true} = session, limit),
