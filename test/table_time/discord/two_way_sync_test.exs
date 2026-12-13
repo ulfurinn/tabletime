@@ -15,7 +15,7 @@ defmodule TableTime.Discord.TwoWaySyncTest do
   # A Discord that keeps the one event, 500, as it was last sent or edited.
   setup do
     guild = set_up_guild_fixture(%{booking_channel_id: 700})
-    discord = start_supervised!({Agent, fn -> %{event: nil, refuse?: false} end})
+    discord = start_supervised!({Agent, fn -> %{event: nil, refuse?: false, meanwhile: %{}} end})
 
     stub_rest(fn
       :post, ["guilds", _, "scheduled-events"], body ->
@@ -33,7 +33,13 @@ defmodule TableTime.Discord.TwoWaySyncTest do
         if Agent.get(discord, & &1.refuse?) do
           {403, %{"code" => 50_013, "message" => "Missing Permissions"}}
         else
-          event = Agent.get_and_update(discord, &edited(&1, body))
+          # Someone may edit it between our read and our write.
+          event =
+            Agent.get_and_update(discord, fn state ->
+              {_, state} = edited(%{state | meanwhile: %{}}, state.meanwhile)
+              edited(state, body)
+            end)
+
           {200, event}
         end
 
@@ -292,6 +298,23 @@ defmodule TableTime.Discord.TwoWaySyncTest do
     session = reload(ctx, session)
     assert session.title == "Ours"
     assert session.description == "Bring snacks"
+  end
+
+  test "a rename made on Discord during our write is taken next time", ctx do
+    session = synced(ctx, session_fixture(ctx.guild, ctx.host))
+
+    Scheduling.update_session!(session, %{description: "Ours"},
+      tenant: ctx.guild,
+      authorize?: false
+    )
+
+    Agent.update(ctx.discord, &%{&1 | meanwhile: %{"name" => "Theirs"}})
+
+    assert :ok = run(ctx, session)
+    request_sync(ctx, session)
+    assert :ok = run(ctx, session)
+
+    assert reload(ctx, session).title == "Theirs"
   end
 
   test "a rename made on Discord is taken even when its move isn't", ctx do

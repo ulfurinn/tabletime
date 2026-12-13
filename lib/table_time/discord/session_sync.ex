@@ -190,10 +190,33 @@ defmodule TableTime.Discord.SessionSync do
       {:ok, record_baseline(session, guild, discord)}
     else
       case API.update_event(guild.discord_id, session.discord_event_id, changes) do
-        {:ok, answer} -> {:ok, record_baseline(session, guild, EventFields.from_rest(answer))}
-        {:error, error} -> event_failed(error, session, guild, mode)
+        {:ok, answer} ->
+          {:ok, record_baseline(session, guild, sent(discord, changes, answer))}
+
+        {:error, error} ->
+          event_failed(error, session, guild, mode)
       end
     end
+  end
+
+  # What Discord has now as far as we know: what we read, with what we sent
+  # as it answered. The rest of its answer may hold an edit made on Discord
+  # since we read it, which is for the next run to take.
+  defp sent(discord, changes, answer) do
+    answer = EventFields.from_rest(answer)
+
+    fields =
+      for {key, field} <- [
+            name: :name,
+            description: :description,
+            entity_metadata: :location,
+            scheduled_start_time: :starts_at,
+            scheduled_end_time: :ends_at
+          ],
+          Map.has_key?(changes, key),
+          do: field
+
+    Map.merge(discord, Map.take(answer, fields))
   end
 
   # What the event should be. A begun event keeps the start it has.
