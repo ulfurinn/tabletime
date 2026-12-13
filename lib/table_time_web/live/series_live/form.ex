@@ -60,7 +60,7 @@ defmodule TableTimeWeb.SeriesLive.Form do
 
   defp new(socket) do
     %{current_user: user, current_guild: guild} = socket.assigns
-    today = Date.utc_today()
+    today = Scheduling.today(guild.default_timezone)
 
     form =
       AshPhoenix.Form.for_create(Series, :create,

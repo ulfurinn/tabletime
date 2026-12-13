@@ -35,6 +35,20 @@ defmodule TableTimeWeb.SeriesLiveTest do
       %{venue: venue_fixture(guild, %{name: "Café"})}
     end
 
+    test "starts a new series on today in the server's zone", %{conn: conn, guild: guild} do
+      zone = zone_off_utc_date()
+      Scheduling.update_guild_settings!(guild, %{default_timezone: zone}, authorize?: false)
+
+      {:ok, view, _html} = live(conn, ~p"/g/#{guild.id}/series/new")
+
+      today = zone |> Scheduling.today() |> Date.to_iso8601()
+
+      assert has_element?(
+               view,
+               ~s(#series-form input[name="series[starts_on]"][value="#{today}"])
+             )
+    end
+
     test "creates a series and shows its nights", %{
       conn: conn,
       guild: guild,
@@ -56,7 +70,7 @@ defmodule TableTimeWeb.SeriesLiveTest do
                    title: "Weekly Azul",
                    venue_id: venue.id,
                    recurrence: %{frequency: "weekly", weekday: "3"},
-                   starts_on: Date.to_iso8601(Date.utc_today()),
+                   starts_on: Date.to_iso8601(Scheduling.today("Europe/Stockholm")),
                    start_time: "19:00",
                    end_time: "01:00",
                    planned_games_text: "Azul\nCatan"
