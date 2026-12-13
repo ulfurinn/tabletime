@@ -93,7 +93,7 @@ defmodule TableTime.Discord.SeriesInputTest do
       assert series.default_host_id == host.id
     end
 
-    test "an empty first night is today in the server's time zone", ctx do
+    test "an empty first night is today in the server's time zone" do
       # Between them, these two are on another date than UTC at any hour.
       for tz <- ["Pacific/Kiritimati", "Etc/GMT+12"] do
         guild = guild_fixture(%{default_timezone: tz})
