@@ -94,10 +94,20 @@ defmodule TableTime.Fixtures do
     Date.utc_today() |> Date.add(days) |> NaiveDateTime.new!(Time.new!(hour, 0, 0))
   end
 
+  @doc """
+  A time zone whose date isn't UTC's right now, for checking that a local
+  day is taken in its zone: UTC−12 until 11:00 UTC, UTC+14 from then on,
+  which leaves an hour either way before the dates would agree.
+  """
+  def zone_off_utc_date do
+    if DateTime.utc_now().hour < 11, do: "Etc/GMT+12", else: "Etc/GMT-14"
+  end
+
   @doc "Attributes for a weekly series, two days of the week after today."
   def series_attrs(guild, attrs \\ %{}) do
     attrs = Map.new(attrs)
-    weekday = Integer.mod(Date.day_of_week(Date.utc_today()) + 1, 7) + 1
+    today = Scheduling.today(Map.get(attrs, :timezone, guild.default_timezone))
+    weekday = Integer.mod(Date.day_of_week(today) + 1, 7) + 1
 
     Enum.into(attrs, %{
       title: "Weekly night",
@@ -105,7 +115,7 @@ defmodule TableTime.Fixtures do
       recurrence: %{frequency: :weekly, interval: 1, weekday: weekday},
       start_time: ~T[19:00:00],
       duration_minutes: 240,
-      starts_on: Date.utc_today()
+      starts_on: today
     })
   end
 

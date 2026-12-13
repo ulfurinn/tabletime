@@ -55,7 +55,7 @@ defmodule TableTime.Discord.SeriesInputTest do
 
       assert venue_id == ctx.venue.id
       assert series.owner_id == ctx.owner.id
-      assert starts_on == Date.utc_today()
+      assert starts_on == Scheduling.today("Europe/Berlin")
       assert %{frequency: :weekly, interval: 1, weekday: 2, nth: nil} = series.recurrence
       assert series.default_host_id == nil
     end
