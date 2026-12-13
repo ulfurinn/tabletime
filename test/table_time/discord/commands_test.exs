@@ -18,7 +18,8 @@ defmodule TableTime.Discord.CommandsTest do
                {1, "cancel"},
                {1, "sessions"},
                {1, "calendar"},
-               {2, "series"}
+               {2, "series"},
+               {2, "poll"}
              ]
   end
 
@@ -98,6 +99,41 @@ defmodule TableTime.Discord.CommandsTest do
     refute host =~ "volunteer"
   end
 
+  test "poll is a group with new, session, close and cancel" do
+    group = Enum.find(command("tabletime").options, &(&1.name == "poll"))
+
+    assert Enum.map(group.options, &{&1.type, &1.name}) == [
+             {1, "new"},
+             {1, "session"},
+             {1, "close"},
+             {1, "cancel"}
+           ]
+
+    [new, session, close, cancel] = group.options
+
+    assert Enum.map(new.options, &{&1.name, &1.required}) ==
+             [
+               {"venue", true},
+               {"title", true},
+               {"days", true},
+               {"time", true},
+               {"closes", false},
+               {"capacity", false},
+               {"notes", false}
+             ]
+
+    assert Enum.map(session.options, &{&1.name, &1.required}) ==
+             [{"session", true}, {"days", true}, {"closes", false}]
+
+    assert [
+             %{name: "session", autocomplete: true},
+             %{name: "day", required: false, autocomplete: true}
+           ] =
+             close.options
+
+    assert [%{name: "session", required: true, autocomplete: true}] = cancel.options
+  end
+
   test "setup is only for Manage Server, and everything only for servers" do
     assert command("tabletime-setup").default_member_permissions == "32"
     refute Map.has_key?(command("tabletime"), :default_member_permissions)
@@ -127,6 +163,10 @@ defmodule TableTime.Discord.CommandsTest do
     assert Commands.resolve(["tabletime", "series", "pause"]) == {:ok, :pause_series}
     assert Commands.resolve(["tabletime", "series", "resume"]) == {:ok, :resume_series}
     assert Commands.resolve(["tabletime", "series", "end"]) == {:ok, :end_series}
+    assert Commands.resolve(["tabletime", "poll", "new"]) == {:ok, :new_poll}
+    assert Commands.resolve(["tabletime", "poll", "session"]) == {:ok, :poll_session}
+    assert Commands.resolve(["tabletime", "poll", "close"]) == {:ok, :close_poll}
+    assert Commands.resolve(["tabletime", "poll", "cancel"]) == {:ok, :cancel_poll}
     assert Commands.resolve(["tabletime", "series"]) == :error
     assert Commands.resolve(["tabletime-setup"]) == {:ok, :setup}
     assert Commands.resolve(["tabletime", "nope"]) == :error

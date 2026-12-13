@@ -31,7 +31,11 @@ defmodule TableTime.Discord.Interactions do
     edit_series: Handlers.Series,
     pause_series: Handlers.Series,
     resume_series: Handlers.Series,
-    end_series: Handlers.Series
+    end_series: Handlers.Series,
+    new_poll: Handlers.Poll,
+    poll_session: Handlers.Poll,
+    close_poll: Handlers.Poll,
+    cancel_poll: Handlers.Poll
   }
 
   # Buttons and forms, by what their custom ID starts with.

@@ -28,6 +28,10 @@ defmodule TableTime.Discord.Commands do
           | :pause_series
           | :resume_series
           | :end_series
+          | :new_poll
+          | :poll_session
+          | :close_poll
+          | :cancel_poll
 
   # Discord's codes.
   @subcommand 1
@@ -203,6 +207,65 @@ defmodule TableTime.Discord.Commands do
                 options: [series_option()]
               }
             ]
+          },
+          %{
+            name: "poll",
+            description: "Let the group vote on which day a session is",
+            subcommands: [
+              %{
+                name: "new",
+                intent: :new_poll,
+                description: "Book a session whose day is voted on",
+                options: [
+                  venue_option("Where; type a new name to add it", true),
+                  text_option("title", "What's played, e.g. Game night", 100, true),
+                  text_option("days", "The days to vote on, e.g. tue, thu, 20 dec", 200, true),
+                  text_option("time", "The time of day, e.g. 19:00–23:00", 100, true),
+                  text_option(
+                    "closes",
+                    "When voting ends, e.g. fri 18:00; by default before the first day",
+                    100
+                  ),
+                  text_option("capacity", "How many can join", 5),
+                  text_option("notes", "Anything people should know", 4000)
+                ]
+              },
+              %{
+                name: "session",
+                intent: :poll_session,
+                description: "Let the group vote on a new day for a session",
+                options: [
+                  session_option("The session to move"),
+                  text_option("days", "The days to vote on, e.g. tue, thu, 20 dec", 200, true),
+                  text_option(
+                    "closes",
+                    "When voting ends, e.g. fri 18:00; by default before the first day",
+                    100
+                  )
+                ]
+              },
+              %{
+                name: "close",
+                intent: :close_poll,
+                description: "Decide on a day now",
+                options: [
+                  session_option("The session whose poll to close"),
+                  %{
+                    name: "day",
+                    description: "The day to decide on; the most voted if empty",
+                    type: @string,
+                    required: false,
+                    autocomplete: true
+                  }
+                ]
+              },
+              %{
+                name: "cancel",
+                intent: :cancel_poll,
+                description: "Cancel a poll; the session keeps its day",
+                options: [session_option("The session whose poll to cancel")]
+              }
+            ]
           }
         ]
       },
@@ -255,12 +318,12 @@ defmodule TableTime.Discord.Commands do
     ]
   end
 
-  defp text_option(name, description, max_length) do
+  defp text_option(name, description, max_length, required? \\ false) do
     %{
       name: name,
       description: description,
       type: @string,
-      required: false,
+      required: required?,
       max_length: max_length
     }
   end

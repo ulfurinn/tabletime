@@ -1,24 +1,33 @@
 defmodule TableTime.Discord.Handlers.Suggestions do
   @moduledoc """
-  Autocomplete for the venue, session and series options, a series' nights,
+  Autocomplete for the venue, session and series options, a poll's days, a series' nights,
   and how a typed start and end were read.
   """
 
   alias TableTime.Discord.Booking
   alias TableTime.Discord.Payloads
+  alias TableTime.Discord.PollInput
   alias TableTime.Discord.Response
   alias TableTime.Discord.SeriesInput
   alias TableTime.Discord.TimeInput
   alias TableTime.Scheduling
   alias TableTime.Scheduling.Recurrence
+  alias TableTimeWeb.PollFormat
 
   @max 25
 
   def handle(%{focused: {"venue", typed}}, context),
     do: Response.choices(venues(String.trim(typed || ""), context))
 
+  # The poll commands pick among sessions by whether they have a poll.
+  def handle(%{focused: {"session", typed}, path: [_, "poll", sub]}, context),
+    do: Response.choices(sessions(String.downcase(typed || ""), context, poll: sub))
+
   def handle(%{focused: {"session", typed}}, context),
     do: Response.choices(sessions(String.downcase(typed || ""), context))
+
+  def handle(%{focused: {"day", typed}, options: options, path: [_, "poll", "close"]}, context),
+    do: Response.choices(days(options["session"], String.downcase(typed || ""), context))
 
   def handle(%{focused: {"series", typed}}, context),
     do: Response.choices(series(String.downcase(typed || ""), context))
@@ -129,14 +138,41 @@ defmodule TableTime.Discord.Handlers.Suggestions do
     {"Add “#{name}”", name}
   end
 
-  defp sessions(wanted, %{guild: guild, actor: actor} = context) do
+  # `poll: "session"` lists those a poll can be opened on, `"close"` and
+  # `"cancel"` those it's open on.
+  defp sessions(wanted, %{guild: guild, actor: actor} = context, opts \\ []) do
     context
     |> opts()
+    |> Keyword.put(:load, [:day_pending?])
     |> Scheduling.list_upcoming_sessions!()
     |> Stream.filter(&String.contains?(String.downcase(&1.title), wanted))
+    |> Stream.filter(&polled?(&1, opts[:poll]))
     |> Stream.filter(&Ash.can?({&1, :update}, actor, tenant: guild))
     |> Enum.take(@max)
-    |> Enum.map(&{"#{TableTimeWeb.TimeFormat.range(&1, nil)} · #{&1.title}", &1.id})
+    |> Enum.map(&{"#{when_(&1)} · #{&1.title}", &1.id})
+  end
+
+  defp polled?(_session, nil), do: true
+  defp polled?(session, "session"), do: not session.day_pending?
+  defp polled?(session, _open), do: session.day_pending?
+
+  defp when_(%{day_pending?: true}), do: "day to be decided"
+  defp when_(session), do: TableTimeWeb.TimeFormat.range(session, nil)
+
+  # A poll's days that can still win, with their votes; the value is the
+  # option's ID.
+  defp days(session_id, wanted, context) do
+    with {:ok, session} <- Booking.editable(session_id || "", context),
+         {:ok, poll} <- PollInput.poll(session, context) do
+      for option <- poll.options,
+          not option.started?,
+          label = PollFormat.day(option.date),
+          String.contains?(String.downcase(label), wanted) do
+        {"#{label} · #{PollFormat.votes(option.vote_count)}", option.id}
+      end
+    else
+      _ -> []
+    end
   end
 
   defp series(wanted, %{guild: guild, actor: actor} = context) do
