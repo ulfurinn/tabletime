@@ -290,7 +290,7 @@ defmodule TableTime.Discord.HandlersTest do
     end
 
     test "the venue can be moved", ctx do
-      submit(ctx, edit_form(ctx, %{"venue" => "Elsewhere"}), %{})
+      assert text(edit_form(ctx, %{"venue" => "Elsewhere"})) =~ "Changed"
       assert Ash.load!(reload(ctx), :venue, authorize?: false).venue.name == "Elsewhere"
     end
 
@@ -364,7 +364,7 @@ defmodule TableTime.Discord.HandlersTest do
 
     test "a late move to a new venue asks before adding it", ctx do
       soon(ctx)
-      response = submit(ctx, edit_form(ctx, %{"venue" => "Elsewhere"}), %{})
+      response = edit_form(ctx, %{"venue" => "Elsewhere"})
 
       assert text(response) =~ LateWarning.text()
       assert venues(ctx) == ["Game Café"]
@@ -387,6 +387,58 @@ defmodule TableTime.Discord.HandlersTest do
       soon(ctx)
       submit(ctx, edit_form(ctx), %{"title" => "Renamed"})
       assert reload(ctx).title == "Renamed"
+    end
+
+    test "what's typed out is changed at once, and nothing else", ctx do
+      Ash.Seed.update!(ctx.session, %{description: "Changed meanwhile"})
+
+      response = edit_form(ctx, %{"title" => "Renamed", "capacity" => "5"})
+      assert response["type"] == 4
+      assert text(response) =~ "Changed: Renamed"
+
+      assert %{title: "Renamed", capacity: 5, description: "Changed meanwhile"} = reload(ctx)
+
+      assert Map.take(reload(ctx), [:starts_at, :ends_at, :venue_id]) ==
+               Map.take(ctx.session, [:starts_at, :ends_at, :venue_id])
+    end
+
+    test "a typed end keeps the start, and a typed start keeps the end's time", ctx do
+      edit_form(ctx, %{"end" => "22:00"})
+      assert reload(ctx).starts_at == ctx.session.starts_at
+      assert reload(ctx).ends_at == DateTime.add(ctx.session.ends_at, -3600)
+
+      edit_form(ctx, %{"start" => iso(local_in(8, 18))})
+      assert reload(ctx).starts_at == DateTime.add(ctx.session.starts_at, 86_400)
+      assert reload(ctx).ends_at == DateTime.add(ctx.session.ends_at, 86_400 - 3600)
+    end
+
+    test "a typed mistake says so, and trying again opens the form with it", ctx do
+      response = edit_form(ctx, %{"start" => "soon"})
+      assert text(response) =~ "I couldn't read that start"
+
+      again = press(ctx, response, "Try again")
+      assert %{"start" => "soon", "title" => "Game night"} = inputs(again)
+
+      submit(ctx, again, %{"start" => iso(local_in(8, 18))})
+      assert reload(ctx).starts_at == DateTime.add(ctx.session.starts_at, 86_400)
+    end
+
+    test "a late change typed out asks first, and is made once confirmed", ctx do
+      soon(ctx)
+      response = edit_form(ctx, %{"start" => iso(hours_from_now(8)), "end" => "+3h"})
+
+      assert text(response) =~ LateWarning.text()
+      refute reload(ctx).late_announcement_pending?
+
+      press(ctx, response, "Change it anyway")
+      assert reload(ctx).late_announcement_pending?
+    end
+
+    test "typed out, only the host and moderators may", ctx do
+      assert text(edit_form(ctx, %{"title" => "Mine now"}, discord_member())) ==
+               "You're not allowed to do that."
+
+      assert reload(ctx).title == "Game night"
     end
 
     test "only sessions one may change are suggested", ctx do

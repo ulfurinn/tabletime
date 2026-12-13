@@ -1,5 +1,8 @@
 defmodule TableTime.Discord.Handlers.Edit do
-  @moduledoc "`/tabletime edit`: opens the form with the session in it."
+  @moduledoc """
+  `/tabletime edit`: changes what's typed out in the command's options at
+  once, or, with nothing typed, opens the form with the session in it.
+  """
 
   alias TableTime.Discord.Booking
   alias TableTime.Discord.Handlers.Form
@@ -7,14 +10,22 @@ defmodule TableTime.Discord.Handlers.Edit do
   alias TableTime.Discord.Response
   alias TableTime.Discord.TimeInput
 
+  @fields ~w(venue title start end capacity notes)
+
   def handle(%{kind: :autocomplete} = interaction, context),
     do: Suggestions.handle(interaction, context)
 
   def handle(%{options: options}, context) do
     case Booking.editable(options["session"], context) do
       {:ok, session} ->
-        fields = Map.merge(fields(session), Map.take(options, ["venue"]))
-        Form.open(%{intent: :edit, session_id: session.id, fields: fields}, context)
+        current = fields(session)
+        typed = Map.take(options, @fields)
+        draft = %{intent: :edit, session_id: session.id, fields: Map.merge(current, typed)}
+
+        # Typed out, it's as if the form had been sent with just that changed.
+        if typed == %{},
+          do: Form.open(draft, context),
+          else: Form.send_typed(Map.put(draft, :prefilled, current), context)
 
       {:refused, message} ->
         Response.message(message)
