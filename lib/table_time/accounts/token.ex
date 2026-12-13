@@ -1,4 +1,6 @@
 defmodule TableTime.Accounts.Token do
+  @moduledoc "Tokens AshAuthentication issues and revokes for users."
+
   use Ash.Resource,
     otp_app: :table_time,
     domain: TableTime.Accounts,

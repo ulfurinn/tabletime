@@ -58,8 +58,10 @@ defmodule TableTime.Discord.PromptPayloads do
 
     sessions =
       prompts
-      |> Enum.filter(&(&1.status == :adopted and &1.session != nil))
-      |> Enum.filter(&DateTime.after?(&1.session.starts_at, now))
+      |> Enum.filter(
+        &(&1.status == :adopted and &1.session != nil and
+            DateTime.after?(&1.session.starts_at, now))
+      )
 
     if asked == [] and sessions == [] do
       nil

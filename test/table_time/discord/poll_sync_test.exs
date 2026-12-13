@@ -426,7 +426,7 @@ defmodule TableTime.Discord.PollSyncTest do
 
       stub_rest(fn
         :patch, _, _ -> {200, %{}}
-        :post, _, _ -> {403, %{"code" => 50013, "message" => "Missing Permissions"}}
+        :post, _, _ -> {403, %{"code" => 50_013, "message" => "Missing Permissions"}}
       end)
 
       ExUnit.CaptureLog.capture_log(fn -> assert :ok = run(ctx, poll) end)

@@ -1,4 +1,6 @@
 defmodule TableTimeWeb.AuthOverrides do
+  @moduledoc "Overrides for the look of the AshAuthentication sign-in pages."
+
   use AshAuthentication.Phoenix.Overrides
 
   # configure your UI overrides here
