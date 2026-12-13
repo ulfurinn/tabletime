@@ -51,13 +51,42 @@ defmodule TableTime.Discord.TimeInput do
   """
   @spec parse_time_range(String.t()) :: {:ok, Time.t(), Time.t()} | {:error, String.t()}
   def parse_time_range(text) do
-    with [starts, ends] <- String.split(normalize(text), ~r/ ?(?:–|-| to ) ?/, parts: 2),
-         {:ok, starts} <- time(starts),
-         {:ok, ends} <- time(ends),
+    with [starts, ends] <- String.split(normalize(text), ~r/ ?(?:–|—|-| to ) ?/, parts: 2),
+         {:ok, starts, ends} <- range_times(starts, ends),
          false <- starts == ends do
       {:ok, starts, ends}
     else
       _ -> {:error, @range_error}
+    end
+  end
+
+  # `7-11pm`, `7pm-11`, `10-2am`: once one end says am or pm, a bare hour on
+  # the other may be either. Of the readings, the shortest night is meant.
+  defp range_times(starts, ends) do
+    with {:ok, start_readings} <- readings(starts, ends),
+         {:ok, end_readings} <- readings(ends, starts) do
+      pairs = for s <- start_readings, e <- end_readings, s != e, do: {s, e}
+
+      case pairs do
+        [] -> :error
+        pairs -> shortest(pairs)
+      end
+    end
+  end
+
+  defp shortest(pairs) do
+    {starts, ends} = Enum.min_by(pairs, fn {s, e} -> Integer.mod(Time.diff(e, s), 86_400) end)
+    {:ok, starts, ends}
+  end
+
+  defp readings(text, other) do
+    with {:ok, as_typed} <- time(text) do
+      if Regex.match?(~r/[ap]m$/, other) and not Regex.match?(~r/[ap]m$/, text) do
+        halves = for half <- ["am", "pm"], {:ok, time} <- [time(text <> half)], do: time
+        {:ok, if(halves == [], do: [as_typed], else: halves)}
+      else
+        {:ok, [as_typed]}
+      end
     end
   end
 

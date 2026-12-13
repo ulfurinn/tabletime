@@ -152,6 +152,21 @@ defmodule TableTime.Discord.TimeInputTest do
       end
     end
 
+    test "a bare hour takes the other end's am or pm, when that makes the shorter night" do
+      assert TimeInput.parse_time_range("7-11pm") == {:ok, ~T[19:00:00], ~T[23:00:00]}
+      assert TimeInput.parse_time_range("7pm-11") == {:ok, ~T[19:00:00], ~T[23:00:00]}
+      assert TimeInput.parse_time_range("7pm-1") == {:ok, ~T[19:00:00], ~T[01:00:00]}
+      assert TimeInput.parse_time_range("10-2am") == {:ok, ~T[22:00:00], ~T[02:00:00]}
+      assert TimeInput.parse_time_range("9:30-11pm") == {:ok, ~T[21:30:00], ~T[23:00:00]}
+      # Without am or pm, it's the 24-hour clock.
+      assert TimeInput.parse_time_range("7-11") == {:ok, ~T[07:00:00], ~T[11:00:00]}
+      assert TimeInput.parse_time_range("18:00-2") == {:ok, ~T[18:00:00], ~T[02:00:00]}
+    end
+
+    test "an em dash separates too" do
+      assert TimeInput.parse_time_range("19:00—23:00") == {:ok, ~T[19:00:00], ~T[23:00:00]}
+    end
+
     test "an end before the start is after midnight" do
       assert TimeInput.parse_time_range("20:00–01:00") == {:ok, ~T[20:00:00], ~T[01:00:00]}
     end
