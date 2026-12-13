@@ -160,6 +160,12 @@ defmodule TableTime.Discord.SeriesCommandsTest do
       assert host.discord_id == picked.discord_id
     end
 
+    test "a host who isn't a member of the server is refused", ctx do
+      response = new_command(ctx, %{"host" => 12_345}, %{})
+      assert text(response) == "Pick someone from this server."
+      assert response["type"] == 4
+    end
+
     test "a mistake can be fixed, with what was typed kept", ctx do
       form = new_command(ctx, %{})
       response = submit(ctx, form, %{@typed | "time" => "evening"})

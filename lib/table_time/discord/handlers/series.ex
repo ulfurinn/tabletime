@@ -28,23 +28,26 @@ defmodule TableTime.Discord.Handlers.Series do
   def handle(%{path: [_, _, "list"]}, context), do: list(context)
 
   def handle(%{path: [_, _, "new"], options: options} = interaction, context) do
-    fields =
-      options
-      |> Map.take(["venue", "day", "every"])
-      |> Map.merge(host(options["host"], interaction, context))
+    case host(options["host"], interaction, context) do
+      {:ok, host} ->
+        fields = options |> Map.take(["venue", "day", "every"]) |> Map.merge(host)
+        Form.open(%{intent: :new_series, fields: fields}, context)
 
-    Form.open(%{intent: :new_series, fields: fields}, context)
+      {:refused, message} ->
+        Response.message(message)
+    end
   end
 
   def handle(%{path: [_, _, "edit"], options: options} = interaction, context) do
     with {:ok, series} <- SeriesInput.editable(options["series"], context),
-         {:ok, from} <- from(series, options["from"], context) do
+         {:ok, from} <- from(series, options["from"], context),
+         {:ok, host} <- host(options["host"], interaction, context) do
       fields =
         series
         |> current()
         |> Form.fitting(:edit_series)
         |> Map.merge(Map.take(options, ["venue", "day", "every"]))
-        |> Map.merge(host(options["host"], interaction, context))
+        |> Map.merge(host)
         |> Map.put("from", from)
 
       Form.open(%{intent: :edit_series, series_id: series.id, fields: fields}, context)
@@ -123,13 +126,14 @@ defmodule TableTime.Discord.Handlers.Series do
     }
   end
 
-  # The member picked comes with the interaction; they may be new to Table Time.
-  defp host(nil, _interaction, _context), do: %{}
+  # The member picked comes with the interaction; they may be new to Table
+  # Time. Someone who isn't in the server, or a bot, doesn't.
+  defp host(nil, _interaction, _context), do: {:ok, %{}}
 
   defp host(discord_id, interaction, %{guild: guild}) do
     case interaction.users[discord_id] do
-      nil -> %{}
-      member -> %{"host" => Identity.actor(guild, member).id}
+      nil -> {:refused, "Pick someone from this server."}
+      member -> {:ok, %{"host" => Identity.actor(guild, member).id}}
     end
   end
 

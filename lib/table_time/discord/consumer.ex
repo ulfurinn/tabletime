@@ -128,12 +128,14 @@ defmodule TableTime.Discord.Consumer do
     }
   end
 
-  # Members picked in USER options, by Discord ID. Their permissions aren't
-  # needed: they aren't the ones acting.
+  # Members picked in USER options, by Discord ID. Only people in the server
+  # who aren't bots: Discord also resolves people who have left. Their
+  # permissions aren't needed, as they aren't the ones acting.
   defp resolved_members(%{users: users, members: members}) when is_map(users) do
-    Map.new(users, fn {id, user} ->
-      member = (members || %{})[id] || %{nick: nil, roles: []}
-
+    for {id, user} <- users,
+        member = (members || %{})[id],
+        member != nil and user.bot != true,
+        into: %{} do
       {id,
        %{
          discord_id: user.id,
@@ -144,7 +146,7 @@ defmodule TableTime.Discord.Consumer do
          roles: member.roles || [],
          permissions: nil
        }}
-    end)
+    end
   end
 
   defp resolved_members(_resolved), do: %{}

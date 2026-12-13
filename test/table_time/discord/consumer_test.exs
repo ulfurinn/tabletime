@@ -88,6 +88,7 @@ defmodule TableTime.Discord.ConsumerTest do
              to_plain(interaction(2, data))
   end
 
+  # Someone who isn't in the server, or a bot, isn't a member to pick.
   test "members picked in an option, as members" do
     data = %Data{
       name: "tabletime",
@@ -101,8 +102,15 @@ defmodule TableTime.Discord.ConsumerTest do
         }
       ],
       resolved: %Nostrum.Struct.ApplicationCommandInteractionDataResolved{
-        users: %{42 => %User{id: 42, username: "ann", global_name: "Ann", avatar: nil}},
-        members: %{42 => %Guild.Member{nick: "Annie", roles: [10]}}
+        users: %{
+          42 => %User{id: 42, username: "ann", global_name: "Ann", avatar: nil},
+          43 => %User{id: 43, username: "gone", global_name: nil, avatar: nil},
+          44 => %User{id: 44, username: "robot", global_name: nil, avatar: nil, bot: true}
+        },
+        members: %{
+          42 => %Guild.Member{nick: "Annie", roles: [10]},
+          44 => %Guild.Member{nick: nil, roles: []}
+        }
       }
     }
 
