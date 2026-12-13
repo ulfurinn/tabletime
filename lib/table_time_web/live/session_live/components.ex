@@ -13,7 +13,14 @@ defmodule TableTimeWeb.SessionLive.Components do
 
   @doc "What to load on sessions for these components."
   def session_loads do
-    [:going_count, :interested_count, :going?, venue: [:name, :address], host: [:display_name]]
+    [
+      :going_count,
+      :interested_count,
+      :going?,
+      :day_pending?,
+      venue: [:name, :address],
+      host: [:display_name]
+    ]
   end
 
   attr :session, :map, required: true
@@ -28,9 +35,17 @@ defmodule TableTimeWeb.SessionLive.Components do
         <span :if={@session.status != :scheduled} class="badge">{@session.status}</span>
       </h2>
       <p class="meta">
-        <time datetime={DateTime.to_iso8601(@session.starts_at)}>
-          {TimeFormat.range(@session, @user)}
-        </time>
+        <%= cond do %>
+          <% @session.tentative? and @session.day_pending? -> %>
+            <span class="pending-day">Day to be decided</span>
+          <% @session.tentative? -> %>
+            <span class="pending-day">No day was decided</span>
+          <% true -> %>
+            <time datetime={DateTime.to_iso8601(@session.starts_at)}>
+              {TimeFormat.range(@session, @user)}
+            </time>
+            <span :if={@session.day_pending?} class="pending-day">(day being voted on)</span>
+        <% end %>
         · {@session.venue.name} ·
         <%= if @session.host do %>
           hosted by {@session.host.display_name}
@@ -53,6 +68,8 @@ defmodule TableTimeWeb.SessionLive.Components do
       </span>
       <%= cond do %>
         <% @session.status != :scheduled -> %>
+        <% @session.tentative? -> %>
+          <%!-- Nobody can join before the session has a day. --%>
         <% @session.going? -> %>
           <.button phx-click="leave" phx-value-id={@session.id} id={"leave-#{@session.id}"}>
             Leave
@@ -102,8 +119,9 @@ defmodule TableTimeWeb.SessionLive.Components do
     end
   end
 
-  defp message(%Ash.Error.Invalid{errors: errors}),
+  @doc "An action's error as a flash message shows it."
+  def message(%Ash.Error.Invalid{errors: errors}),
     do: Enum.map_join(errors, ", ", &Exception.message/1)
 
-  defp message(error), do: Exception.message(error)
+  def message(error), do: Exception.message(error)
 end

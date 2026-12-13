@@ -46,8 +46,11 @@ defmodule TableTimeWeb.Router do
     ash_authentication_live_session :guild do
       live "/g/:guild_id", SessionLive.Index
       live "/g/:guild_id/sessions/new", SessionLive.Form, :new
+      # Before `:id`, which would otherwise take "new-poll" as an ID.
+      live "/g/:guild_id/sessions/new-poll", SessionLive.PollForm, :new
       live "/g/:guild_id/sessions/:id", SessionLive.Show
       live "/g/:guild_id/sessions/:id/edit", SessionLive.Form, :edit
+      live "/g/:guild_id/sessions/:id/poll", SessionLive.PollForm, :open
       live "/g/:guild_id/series", SeriesLive.Index
       live "/g/:guild_id/series/new", SeriesLive.Form, :new
       live "/g/:guild_id/series/:id", SeriesLive.Show

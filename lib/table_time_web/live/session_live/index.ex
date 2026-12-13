@@ -48,6 +48,9 @@ defmodule TableTimeWeb.SessionLive.Index do
       <.header>
         Upcoming sessions
         <:actions>
+          <.button navigate={~p"/g/#{@current_guild.id}/sessions/new-poll"} id="new-poll">
+            Let people vote on the day
+          </.button>
           <.button
             navigate={~p"/g/#{@current_guild.id}/sessions/new"}
             variant="primary"

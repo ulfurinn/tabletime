@@ -96,4 +96,74 @@
     color: var(--color-muted);
     cursor: pointer;
   }
+
+  .pending-day {
+    font-style: italic;
+  }
+
+  // The vote on a session's day.
+  .date-poll {
+    padding: var(--space);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+
+    .meta {
+      color: var(--color-muted);
+    }
+  }
+
+  .poll-options {
+    display: grid;
+    gap: calc(var(--space) / 2);
+    padding: 0;
+    list-style: none;
+  }
+
+  .poll-option {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--space) / 2);
+    padding: calc(var(--space) / 2);
+    border-radius: var(--radius);
+
+    &.voted {
+      background: var(--color-surface);
+    }
+
+    .votes {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .voters {
+      color: var(--color-muted);
+    }
+  }
+
+  .poll-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--space) / 2);
+  }
+
+  // The poll form's list of days.
+  .poll-days {
+    border: 0;
+    padding: 0;
+
+    legend {
+      font-weight: 500;
+    }
+  }
+
+  .poll-day-input {
+    display: flex;
+    align-items: end;
+    gap: calc(var(--space) / 2);
+
+    .field {
+      flex: 1;
+    }
+  }
 }

@@ -43,12 +43,17 @@ defmodule TableTimeWeb.SessionLive.Form do
            session: nil,
            edit_series?: false,
            form: to_form(form),
-           late?: false
+           late?: false,
+           undecided?: false
          )}
 
       :edit ->
         with {:ok, session} <-
-               Scheduling.get_session(params["id"], actor: user, tenant: guild, load: [:series]),
+               Scheduling.get_session(params["id"],
+                 actor: user,
+                 tenant: guild,
+                 load: [:series, :day_pending?]
+               ),
              true <- Ash.can?({session, :update}, user, tenant: guild) do
           form =
             AshPhoenix.Form.for_update(session, :update,
@@ -67,7 +72,8 @@ defmodule TableTimeWeb.SessionLive.Form do
                session.series != nil and session.series.status != :ended and
                  Ash.can?({session.series, :update}, user, tenant: guild),
              form: to_form(form),
-             late?: false
+             late?: false,
+             undecided?: undecided?(session)
            )}
         else
           _ ->
@@ -106,6 +112,9 @@ defmodule TableTimeWeb.SessionLive.Form do
           prompt="Choose a venue"
           options={Enum.map(@venues, &{&1.name, &1.id})}
         />
+        <p :if={@undecided?} id="undecided-day-note">
+          No day was decided for this session. Give it a start and end to book it.
+        </p>
         <.input field={@form[:starts_at_local]} type="datetime-local" label="Starts" />
         <.input field={@form[:ends_at_local]} type="datetime-local" label="Ends" />
         <.input
@@ -194,14 +203,27 @@ defmodule TableTimeWeb.SessionLive.Form do
     end
   end
 
+  # A tentative session with no poll deciding it holds its earliest candidate
+  # day as a placeholder. Giving it times books it (`Changes.GiveDay`), so its
+  # Starts and Ends start out blank: a save without them leaves it undecided.
   defp edit_params(session) do
-    %{
+    times =
+      if undecided?(session) do
+        %{}
+      else
+        %{
+          "starts_at_local" => TimeFormat.to_local(session.starts_at, session.timezone),
+          "ends_at_local" => TimeFormat.to_local(session.ends_at, session.timezone)
+        }
+      end
+
+    Map.merge(times, %{
       "venue_id" => session.venue_id,
-      "starts_at_local" => TimeFormat.to_local(session.starts_at, session.timezone),
-      "ends_at_local" => TimeFormat.to_local(session.ends_at, session.timezone),
       "planned_games_text" => Enum.join(session.planned_games, "\n")
-    }
+    })
   end
+
+  defp undecided?(session), do: session.tentative? and not session.day_pending?
 
   # FlagLateChange runs while the changeset is built, so the form's pending
   # changeset already knows whether saving would be a late change.
