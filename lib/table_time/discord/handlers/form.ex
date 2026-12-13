@@ -61,9 +61,19 @@ defmodule TableTime.Discord.Handlers.Form do
     edit_series: "Change the series"
   }
 
-  @doc "Keeps the draft and shows its form."
-  def open(draft, %{guild: guild, actor: actor}),
-    do: show(Drafts.put(actor.id, guild.id, draft), draft)
+  # Inputs that only mean something together: one changed sends both.
+  @together [["start", "end"]]
+
+  @doc """
+  Keeps the draft and shows its form. What the form is filled in with is
+  remembered, so that only what's changed in it is saved: someone else's
+  change to another field meanwhile stays.
+  """
+  def open(draft, %{guild: guild, actor: actor}) do
+    ids = Enum.map(inputs(draft.intent), & &1.id)
+    draft = Map.put(draft, :prefilled, Map.take(draft.fields, ids))
+    show(Drafts.put(actor.id, guild.id, draft), draft)
+  end
 
   @doc "The fields that the form's inputs have room for: Discord refuses to open it otherwise."
   def fitting(fields, intent \\ :edit) do
@@ -159,23 +169,40 @@ defmodule TableTime.Discord.Handlers.Form do
     do: Booking.book(draft.fields, context)
 
   defp run(%{intent: :edit} = draft, context, confirmed?),
-    do: Booking.edit(draft.session_id, draft.fields, context, confirmed?: confirmed?)
+    do: Booking.edit(draft.session_id, changed(draft), context, confirmed?: confirmed?)
 
   defp run(%{intent: :cancel} = draft, context, _confirmed?),
     do: Booking.cancel(draft.session_id, context)
 
   defp run(%{intent: :new_series} = draft, context, _confirmed?),
-    do: SeriesInput.create(with_host(draft, context), context)
+    do: SeriesInput.create(Map.merge(draft.fields, with_host(draft, context)), context)
 
   defp run(%{intent: :edit_series} = draft, context, confirmed?) do
-    SeriesInput.edit(draft.series_id, with_host(draft, context), context, confirmed?: confirmed?)
+    fields = Map.merge(changed(draft), with_host(draft, context))
+    SeriesInput.edit(draft.series_id, fields, context, confirmed?: confirmed?)
   end
 
-  # A host picked in the command is added to Table Time once the form is sent.
-  defp with_host(%{host_member: member} = draft, %{guild: guild}) when member != nil,
-    do: Map.put(draft.fields, "host", Identity.actor(guild, member).id)
+  # The fields, without the form's inputs that are as they were filled in.
+  defp changed(%{prefilled: prefilled, fields: fields}) do
+    same? = &((fields[&1] || "") == (prefilled[&1] || ""))
 
-  defp with_host(draft, _context), do: draft.fields
+    unchanged =
+      for id <- Map.keys(prefilled),
+          same?.(id),
+          # One of a pair changed sends both.
+          not Enum.any?(@together, &(id in &1 and not Enum.all?(&1, same?))),
+          do: id
+
+    Map.drop(fields, unchanged)
+  end
+
+  defp changed(draft), do: draft.fields
+
+  # A host picked in the command is added to Table Time once the form is sent.
+  defp with_host(%{host_member: member}, %{guild: guild}) when member != nil,
+    do: %{"host" => Identity.actor(guild, member).id}
+
+  defp with_host(_draft, _context), do: %{}
 
   # Says how the rule and times were understood.
   defp done(%{intent: :new_series}, series, %{guild: guild}) do

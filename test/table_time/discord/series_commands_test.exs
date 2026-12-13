@@ -283,6 +283,20 @@ defmodule TableTime.Discord.SeriesCommandsTest do
       assert Ash.reload!(series, tenant: guild, authorize?: false).start_time == ~T[20:00:00]
     end
 
+    test "only what was changed in the form is saved, so others' edits meanwhile stay", ctx do
+      form = edit_command(ctx, %{})
+
+      Scheduling.update_series!(ctx.series, %{capacity: 8},
+        tenant: ctx.guild,
+        authorize?: false
+      )
+
+      response = submit_edit(ctx, form, %{filled(form) | "title" => "Renamed"})
+      series = Ash.reload!(ctx.series, tenant: ctx.guild, authorize?: false)
+      assert text(response) =~ "Changed"
+      assert %{title: "Renamed", capacity: 8} = series
+    end
+
     test "a form is used once", ctx do
       form = edit_command(ctx, %{})
       submit_edit(ctx, form, %{filled(form) | "title" => "Once"})

@@ -226,6 +226,20 @@ defmodule TableTime.Discord.HandlersTest do
       assert %{title: "Renamed", capacity: nil} = reload(ctx)
     end
 
+    test "only what was changed in the form is saved, so others' edits meanwhile stay", ctx do
+      form = edit_form(ctx)
+      Ash.Seed.update!(ctx.session, %{capacity: 8, description: "Changed meanwhile"})
+
+      submit(ctx, form, %{"title" => "Renamed"})
+      assert %{title: "Renamed", capacity: 8, description: "Changed meanwhile"} = reload(ctx)
+    end
+
+    test "a changed end comes with its start", ctx do
+      submit(ctx, edit_form(ctx), %{"end" => "22:00"})
+      assert reload(ctx).starts_at == ctx.session.starts_at
+      refute reload(ctx).ends_at == ctx.session.ends_at
+    end
+
     test "the venue can be moved", ctx do
       submit(ctx, edit_form(ctx, %{"venue" => "Elsewhere"}), %{})
       assert Ash.load!(reload(ctx), :venue, authorize?: false).venue.name == "Elsewhere"
