@@ -94,7 +94,8 @@ defmodule TableTime.Discord.Consumer do
        focused: Enum.find_value(options, &(&1.focused && {&1.name, &1.value})),
        custom_id: data.custom_id,
        fields: fields(data.components || []),
-       member: member(interaction, lookup)
+       member: member(interaction, lookup),
+       users: resolved_members(data.resolved)
      }}
   end
 
@@ -126,6 +127,27 @@ defmodule TableTime.Discord.Consumer do
       permissions: permissions(user.id, member.roles || [], lookup.(guild_id))
     }
   end
+
+  # Members picked in USER options, by Discord ID. Their permissions aren't
+  # needed: they aren't the ones acting.
+  defp resolved_members(%{users: users, members: members}) when is_map(users) do
+    Map.new(users, fn {id, user} ->
+      member = (members || %{})[id] || %{nick: nil, roles: []}
+
+      {id,
+       %{
+         discord_id: user.id,
+         username: user.username,
+         global_name: user.global_name,
+         avatar: user.avatar,
+         nick: member.nick,
+         roles: member.roles || [],
+         permissions: nil
+       }}
+    end)
+  end
+
+  defp resolved_members(_resolved), do: %{}
 
   defp permissions(_user_id, _role_ids, nil), do: nil
 

@@ -88,6 +88,45 @@ defmodule TableTime.Discord.ConsumerTest do
              to_plain(interaction(2, data))
   end
 
+  test "members picked in an option, as members" do
+    data = %Data{
+      name: "tabletime",
+      options: [
+        %Option{
+          name: "series",
+          type: 2,
+          options: [
+            %Option{name: "new", type: 1, options: [%Option{name: "host", type: 6, value: 42}]}
+          ]
+        }
+      ],
+      resolved: %Nostrum.Struct.ApplicationCommandInteractionDataResolved{
+        users: %{42 => %User{id: 42, username: "ann", global_name: "Ann", avatar: nil}},
+        members: %{42 => %Guild.Member{nick: "Annie", roles: [10]}}
+      }
+    }
+
+    assert {:interaction, interaction} = to_plain(interaction(2, data))
+    assert interaction.options == %{"host" => 42}
+
+    assert interaction.users == %{
+             42 => %{
+               discord_id: 42,
+               username: "ann",
+               global_name: "Ann",
+               avatar: nil,
+               nick: "Annie",
+               roles: [10],
+               permissions: nil
+             }
+           }
+
+    assert {:interaction, %{users: users}} =
+             to_plain(interaction(2, %Data{name: "tabletime", options: []}))
+
+    assert users == %{}
+  end
+
   test "a command without subcommands" do
     data = %Data{
       name: "tabletime-setup",

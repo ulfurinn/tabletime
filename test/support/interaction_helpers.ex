@@ -30,8 +30,8 @@ defmodule TableTime.InteractionHelpers do
     )
   end
 
-  def command(guild, path, options, member),
-    do: interaction(guild, :command, member, %{path: path, options: options})
+  def command(guild, path, options, member, users \\ %{}),
+    do: interaction(guild, :command, member, %{path: path, options: options, users: users})
 
   def component(guild, custom_id, member),
     do: interaction(guild, :component, member, %{custom_id: custom_id})
@@ -59,7 +59,8 @@ defmodule TableTime.InteractionHelpers do
         focused: nil,
         custom_id: nil,
         fields: %{},
-        member: member
+        member: member,
+        users: %{}
       },
       attrs
     )
