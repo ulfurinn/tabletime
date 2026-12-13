@@ -47,6 +47,64 @@ defmodule TableTime.FeedsTest do
     session
   end
 
+  defp book_undecided(ctx) do
+    {:ok, session} =
+      Scheduling.book_undecided(
+        %{
+          title: "Game night",
+          venue_id: venue_fixture(ctx.guild).id,
+          dates: [Date.add(Date.utc_today(), 5), Date.add(Date.utc_today(), 6)],
+          start_time: ~T[18:00:00],
+          end_time: ~T[23:00:00]
+        },
+        actor: ctx.host,
+        tenant: ctx.guild
+      )
+
+    session
+  end
+
+  describe "a session whose day is to be voted on" do
+    test "a tentative session isn't in the feeds", ctx do
+      book_undecided(ctx)
+      assert server_feed(ctx.guild) == []
+      assert own_feed(ctx.host) == []
+    end
+
+    test "a session with an open poll says the day is to be decided", ctx do
+      session = session_fixture(ctx.guild, ctx.host)
+      before = Ash.get!(Scheduling.Session, session.id, ctx.opts)
+
+      date_poll_fixture(ctx.guild, ctx.host, session, [
+        Date.add(Date.utc_today(), 5),
+        Date.add(Date.utc_today(), 6)
+      ])
+
+      assert [event] = server_feed(ctx.guild)
+      assert event.summary == "Game night (day to be decided)"
+      assert event.sequence > before.calendar_sequence
+      assert [%{summary: "Game night (day to be decided)"}] = own_feed(ctx.host)
+    end
+
+    test "deciding brings a tentative session into the feeds", ctx do
+      session = book_undecided(ctx)
+      poll = Scheduling.get_open_poll!(session.id, actor: ctx.host, tenant: ctx.guild)
+      assert server_feed(ctx.guild) == []
+
+      option = poll |> Ash.load!(:options, ctx.opts) |> Map.fetch!(:options) |> List.first()
+
+      Scheduling.decide_date_poll!(poll, %{option_id: option.id},
+        actor: ctx.host,
+        tenant: ctx.guild
+      )
+
+      assert [event] = server_feed(ctx.guild)
+      assert event.uid == uid(session)
+      assert event.summary == "Game night"
+      assert [_] = own_feed(ctx.host)
+    end
+  end
+
   describe "a server's feed" do
     test "has upcoming, recent and cancelled sessions, of this server only", ctx do
       upcoming = session_fixture(ctx.guild, ctx.host)

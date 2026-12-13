@@ -29,9 +29,9 @@ defmodule TableTime.Feeds do
     with true <- token =~ @token,
          %{active?: true} = guild <- Scheduling.get_guild_by_ics_token!(token, @lookup) do
       events =
-        [tenant: guild, authorize?: false, load: [:venue]]
+        [tenant: guild, authorize?: false, load: [:venue, :day_pending?]]
         |> Scheduling.list_calendar_sessions!()
-        |> Enum.map(&event(&1, guild, &1.title))
+        |> Enum.map(&event(&1, guild, title(&1, guild, [])))
 
       {:ok, ICS.encode(%{name: guild.name, events: events})}
     else
@@ -69,14 +69,21 @@ defmodule TableTime.Feeds do
     Scheduling.list_my_calendar_sessions!(%{interested?: interested?},
       actor: user,
       tenant: guild,
-      load: [:venue]
+      load: [:venue, :day_pending?]
     )
   end
 
   # Which servers the user is in doesn't change with every booking, so nor do
   # the titles.
-  defp title(session, guild, [_, _ | _]), do: "#{session.title} (#{guild.name})"
-  defp title(session, _guild, _guilds), do: session.title
+  defp title(session, guild, guilds),
+    do: session.title |> in_guild(guild, guilds) |> pending(session)
+
+  defp in_guild(title, guild, [_, _ | _]), do: "#{title} (#{guild.name})"
+  defp in_guild(title, _guild, _guilds), do: title
+
+  # The session's day is open to a vote, so its time is only a placeholder.
+  defp pending(title, %{day_pending?: true}), do: title <> " (day to be decided)"
+  defp pending(title, _session), do: title
 
   defp name(nil, _guilds), do: "Table Time"
   defp name(_guild_id, [guild]), do: "Table Time: #{guild.name}"

@@ -756,10 +756,13 @@ defmodule TableTime.Scheduling.Session do
     calculate :in_feeds?,
               :boolean,
               expr(
-                ends_at > ago(30, :day) and
+                not tentative? and ends_at > ago(30, :day) and
                   (is_nil(cancelled_at) or cancelled_at > ago(@cancelled_kept_for_hours, :hour))
               ) do
-      description "Whether the session is recent enough for the calendar feeds."
+      description """
+      Whether the session is recent enough for the calendar feeds, and has a
+      day: a tentative session, whose day is still to be decided, stays out.
+      """
     end
 
     calculate :going?, :boolean, expr(exists(participants, user_id == ^actor(:id))) do
