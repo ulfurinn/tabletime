@@ -1,7 +1,8 @@
 defmodule TableTime.Discord.Handlers.Form do
   @moduledoc """
-  The booking form, and the buttons that follow it: trying again after a
-  mistake, and confirming or dropping a late change or a cancellation.
+  The forms for booking a session and starting a series, and the buttons that
+  follow them: trying again after a mistake, and confirming or dropping a late
+  change or a cancellation.
 
   A draft is used up by submitting it, so nothing happens twice.
   """
@@ -11,25 +12,47 @@ defmodule TableTime.Discord.Handlers.Form do
   alias TableTime.Discord.Handlers
   alias TableTime.Discord.Payloads
   alias TableTime.Discord.Response
+  alias TableTime.Discord.SeriesInput
+  alias TableTime.Discord.TimeInput
   alias TableTime.Scheduling.LateWarning
+  alias TableTime.Scheduling.Recurrence
+  alias TableTimeWeb.Links
 
   @expired "That form expired. Run the command again."
 
-  @inputs [
+  @capacity %{id: "capacity", label: "Capacity (empty for no limit)", required?: false, max: 5}
+
+  @session_inputs [
     %{id: "title", label: "Title", placeholder: "Game night"},
     %{id: "start", label: "Start", placeholder: "fri 19:00"},
     %{id: "end", label: "End", placeholder: "23:00 or +4h"},
-    %{id: "capacity", label: "Capacity (empty for no limit)", required?: false, max: 5},
+    @capacity,
     %{id: "notes", label: "Notes", required?: false, long?: true, max: 4000}
   ]
+
+  @series_inputs [
+    %{id: "title", label: "Title", placeholder: "Board game night"},
+    %{id: "time", label: "Time", placeholder: "19:00–23:00", max: 40},
+    %{
+      id: "first",
+      label: "First night (empty: the next one)",
+      placeholder: "tue or 15 dec",
+      required?: false,
+      max: 40
+    },
+    @capacity,
+    %{id: "notes", label: "Description", required?: false, long?: true, max: 4000}
+  ]
+
+  @titles %{book: "Book a session", edit: "Change the session", new_series: "Start a series"}
 
   @doc "Keeps the draft and shows its form."
   def open(draft, %{guild: guild, actor: actor}),
     do: show(Drafts.put(actor.id, guild.id, draft), draft)
 
   @doc "The fields that the form's inputs have room for: Discord refuses to open it otherwise."
-  def fitting(fields) do
-    limits = Map.new(@inputs, &{&1.id, Map.get(&1, :max, Response.default_max())})
+  def fitting(fields, intent \\ :edit) do
+    limits = Map.new(inputs(intent), &{&1.id, Map.get(&1, :max, Response.default_max())})
 
     Map.filter(fields, fn {id, value} ->
       not is_map_key(limits, id) or Payloads.fits?(value || "", limits[id])
@@ -60,22 +83,23 @@ defmodule TableTime.Discord.Handlers.Form do
   defp with_draft({:ok, draft}, fun), do: fun.(draft)
   defp with_draft(:error, _fun), do: Response.message(@expired)
 
-  defp show(key, draft) do
-    title = if draft.intent == :book, do: "Book a session", else: "Change the session"
+  defp inputs(intent) when intent in [:book, :edit], do: @session_inputs
+  defp inputs(:new_series), do: @series_inputs
 
+  defp show(key, draft) do
     inputs =
-      for input <- @inputs,
+      for input <- inputs(draft.intent),
           # Editing leaves out what doesn't fit in a form.
-          draft.intent == :book or is_map_key(draft.fields, input.id),
+          draft.intent in [:book, :new_series] or is_map_key(draft.fields, input.id),
           do: Map.put(input, :value, draft.fields[input.id])
 
-    Response.modal("form:#{key}", title, inputs)
+    Response.modal("form:#{key}", @titles[draft.intent], inputs)
   end
 
   defp submit(draft, %{guild: guild, actor: actor} = context) do
     case run(draft, context, false) do
-      {:ok, session} ->
-        Response.message(done(draft, session))
+      {:ok, record} ->
+        Response.message(done(draft, record, context))
 
       {:confirm, :late} ->
         key = Drafts.put(actor.id, guild.id, draft)
@@ -100,7 +124,7 @@ defmodule TableTime.Discord.Handlers.Form do
 
   defp confirm(draft, context) do
     case run(draft, context, true) do
-      {:ok, session} -> Response.update(done(draft, session))
+      {:ok, record} -> Response.update(done(draft, record, context))
       {_invalid_or_refused, message} -> Response.update(message)
     end
   end
@@ -114,8 +138,27 @@ defmodule TableTime.Discord.Handlers.Form do
   defp run(%{intent: :cancel} = draft, context, _confirmed?),
     do: Booking.cancel(draft.session_id, context)
 
+  defp run(%{intent: :new_series} = draft, context, _confirmed?),
+    do: SeriesInput.create(draft.fields, context)
+
+  # Says how the rule and times were understood.
+  defp done(%{intent: :new_series}, series, %{guild: guild}) do
+    series = Ash.load!(series, :next_night_at, tenant: guild, authorize?: false)
+    ends = Time.add(series.start_time, series.duration_minutes, :minute)
+
+    first =
+      case series.next_night_at do
+        nil -> "no nights booked yet"
+        at -> "first night <t:#{DateTime.to_unix(at)}:D>"
+      end
+
+    "Started “#{Payloads.truncate(series.title, 80)}”: #{Recurrence.describe(series.recurrence)}, " <>
+      "#{TimeInput.format_time_range(series.start_time, ends)}, #{first}.\n" <>
+      Links.series(series, guild)
+  end
+
   # Says how the times were understood.
-  defp done(draft, session) do
+  defp done(draft, session, _context) do
     verb = %{book: "Booked", edit: "Changed", cancel: "Cancelled"}[draft.intent]
 
     "#{verb}: #{session.title}, <t:#{DateTime.to_unix(session.starts_at)}:F> – " <>

@@ -106,4 +106,69 @@ defmodule TableTime.Discord.SeriesCommandsTest do
     moderator = discord_member(%{permissions: 1 <<< 33})
     assert Enum.sort(suggest.(moderator, "")) == Enum.sort([ctx.series.id, other.id])
   end
+
+  describe "new" do
+    defp new_command(ctx, options, users \\ %{}) do
+      options =
+        Map.merge(
+          %{"venue" => "id:#{ctx.series.venue_id}", "day" => "2", "every" => "1w"},
+          options
+        )
+
+      interact(command(ctx.guild, ["tabletime", "series", "new"], options, ctx.member, users))
+    end
+
+    defp submit(ctx, form, fields),
+      do: interact(modal(ctx.guild, form["data"]["custom_id"], fields, ctx.member))
+
+    @typed %{
+      "title" => "Tuesday games",
+      "time" => "19:00–23:00",
+      "first" => "",
+      "capacity" => "",
+      "notes" => ""
+    }
+
+    defp by_title(ctx, title) do
+      ctx.guild
+      |> then(&Scheduling.list_series!(tenant: &1, authorize?: false))
+      |> Enum.find(&(&1.title == title))
+    end
+
+    test "opens a form, and starts the series from it", ctx do
+      form = new_command(ctx, %{})
+      assert form["data"]["title"] == "Start a series"
+      assert Map.keys(inputs(form)) == Enum.sort(~w(title time first capacity notes))
+
+      reply = text(submit(ctx, form, @typed))
+
+      assert reply =~
+               ~r/Started “Tuesday games”: Every Tuesday, 19:00–23:00, first night <t:\d+:D>\./
+
+      series = by_title(ctx, "Tuesday games")
+      assert reply =~ TableTimeWeb.Links.series(series, ctx.guild)
+      assert series.owner_id == ctx.owner.id
+    end
+
+    test "a picked host who's new to Table Time hosts the series", ctx do
+      picked = discord_member()
+      form = new_command(ctx, %{"host" => picked.discord_id}, %{picked.discord_id => picked})
+      submit(ctx, form, @typed)
+
+      series = by_title(ctx, "Tuesday games")
+      host = Ash.get!(TableTime.Accounts.User, series.default_host_id, authorize?: false)
+      assert host.discord_id == picked.discord_id
+    end
+
+    test "a mistake can be fixed, with what was typed kept", ctx do
+      form = new_command(ctx, %{})
+      response = submit(ctx, form, %{@typed | "time" => "evening"})
+      assert text(response) =~ "19:00–23:00"
+
+      again = interact(component(ctx.guild, buttons(response)["Try again"], ctx.member))
+      assert inputs(again)["time"] == "evening"
+      assert inputs(again)["title"] == "Tuesday games"
+      refute by_title(ctx, "Tuesday games")
+    end
+  end
 end

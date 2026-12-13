@@ -13,6 +13,7 @@ defmodule TableTime.Discord.Commands do
 
   alias TableTime.Discord.API
   alias TableTime.Discord.Permissions
+  alias TableTime.Discord.SeriesInput
 
   @type intent ::
           :setup
@@ -22,6 +23,7 @@ defmodule TableTime.Discord.Commands do
           | :list_sessions
           | :calendar
           | :list_series
+          | :new_series
           | :pause_series
           | :resume_series
           | :end_series
@@ -30,6 +32,7 @@ defmodule TableTime.Discord.Commands do
   @subcommand 1
   @subcommand_group 2
   @string 3
+  @user 6
   @channel 7
   @text_channel 0
   @in_servers 0
@@ -149,6 +152,17 @@ defmodule TableTime.Discord.Commands do
                 options: []
               },
               %{
+                name: "new",
+                intent: :new_series,
+                description: "Start a series of recurring nights",
+                options: [
+                  venue_option("Where; type a new name to add it", true),
+                  day_option(true),
+                  every_option(true),
+                  host_option()
+                ]
+              },
+              %{
                 name: "pause",
                 intent: :pause_series,
                 description: "Pause a series; its upcoming nights are cancelled",
@@ -213,6 +227,47 @@ defmodule TableTime.Discord.Commands do
       type: @string,
       required: true,
       autocomplete: true
+    }
+  end
+
+  defp venue_option(description, required?) do
+    %{
+      name: "venue",
+      description: description,
+      type: @string,
+      required: required?,
+      autocomplete: true
+    }
+  end
+
+  @weekdays ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday)
+
+  defp day_option(required?) do
+    %{
+      name: "day",
+      description: "Which day of the week",
+      type: @string,
+      required: required?,
+      choices: Enum.with_index(@weekdays, &%{name: &1, value: to_string(&2 + 1)})
+    }
+  end
+
+  defp every_option(required?) do
+    %{
+      name: "every",
+      description: "How often",
+      type: @string,
+      required: required?,
+      choices: for({name, value} <- SeriesInput.every_choices(), do: %{name: name, value: value})
+    }
+  end
+
+  defp host_option do
+    %{
+      name: "host",
+      description: "Who hosts each night; empty to ask for a volunteer",
+      type: @user,
+      required: false
     }
   end
 

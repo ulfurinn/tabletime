@@ -1,12 +1,14 @@
 defmodule TableTime.Discord.Handlers.Series do
   @moduledoc """
-  `/tabletime series list | pause | resume | end`. Pausing and resuming act
-  at once; ending asks first, through the same confirm and discard buttons as
-  cancelling a session.
+  `/tabletime series list | new | pause | resume | end`. Starting one opens
+  a form, like booking. Pausing and resuming act at once; ending asks first,
+  through the same confirm and discard buttons as cancelling a session.
   """
 
   alias TableTime.Discord.Drafts
   alias TableTime.Discord.ErrorText
+  alias TableTime.Discord.Handlers.Form
+  alias TableTime.Discord.Identity
   alias TableTime.Discord.Handlers.Suggestions
   alias TableTime.Discord.Payloads
   alias TableTime.Discord.Response
@@ -22,6 +24,15 @@ defmodule TableTime.Discord.Handlers.Series do
     do: Suggestions.handle(interaction, context)
 
   def handle(%{path: [_, _, "list"]}, context), do: list(context)
+
+  def handle(%{path: [_, _, "new"], options: options} = interaction, context) do
+    fields =
+      options
+      |> Map.take(["venue", "day", "every"])
+      |> Map.merge(host(options["host"], interaction, context))
+
+    Form.open(%{intent: :new_series, fields: fields}, context)
+  end
 
   def handle(%{path: [_, _, "pause"], options: options}, context) do
     with_series(options["series"], :pause, context, fn
@@ -66,6 +77,16 @@ defmodule TableTime.Discord.Handlers.Series do
         {:ok, series} -> {:ok, "Ended “#{name(series)}”."}
         {:error, error} -> {:refused, ErrorText.from(error)}
       end
+    end
+  end
+
+  # The member picked comes with the interaction; they may be new to Table Time.
+  defp host(nil, _interaction, _context), do: %{}
+
+  defp host(discord_id, interaction, %{guild: guild}) do
+    case interaction.users[discord_id] do
+      nil -> %{}
+      member -> %{"host" => Identity.actor(guild, member).id}
     end
   end
 

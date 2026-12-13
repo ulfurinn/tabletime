@@ -27,6 +27,7 @@ defmodule TableTime.Discord.Interactions do
     list_sessions: Handlers.Sessions,
     calendar: Handlers.Calendar,
     list_series: Handlers.Series,
+    new_series: Handlers.Series,
     pause_series: Handlers.Series,
     resume_series: Handlers.Series,
     end_series: Handlers.Series
