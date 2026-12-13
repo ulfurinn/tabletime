@@ -90,6 +90,8 @@ defmodule TableTime.Scheduling do
     resource TableTime.Scheduling.DatePoll do
       define :open_date_poll, action: :open
       define :get_open_poll, action: :open_for_session, args: [:session_id]
+      define :decide_date_poll, action: :decide
+      define :cancel_date_poll, action: :cancel
     end
 
     resource TableTime.Scheduling.DatePollOption

@@ -2,7 +2,7 @@ defmodule TableTime.Scheduling.Changes.WindDownOccurrences do
   @moduledoc """
   When a series is paused or ended, its upcoming nights go too, even ones
   changed on their own: empty ones are removed, and the others are cancelled
-  so that people going are told. With `end?: true`, the series also ends
+  so that people going, or voting on the day, are told. With `end?: true`, the series also ends
   today.
   """
 
@@ -43,7 +43,7 @@ defmodule TableTime.Scheduling.Changes.WindDownOccurrences do
 
     Session
     |> Ash.Query.filter(series_id == ^series.id and status == :scheduled and starts_at > ^now)
-    |> Ash.Query.load([:participants, :interests])
+    |> Ash.Query.load([:participants, :interests, :date_polls])
     |> Ash.read!(tenant: guild, authorize?: false)
     |> Enum.reduce_while(:ok, fn session, :ok ->
       case Propagation.drop(session, series.default_host_id, guild, actor) do

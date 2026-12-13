@@ -52,15 +52,19 @@ defmodule TableTime.Scheduling.Series.Propagation do
   @doc """
   Whether a night can be removed without anyone noticing: nobody is going or
   interested or took on hosting it (the series' `default_host_id` doesn't
-  count), and it was never posted on Discord, where removing it would leave
-  its event behind. Needs `participants` and `interests` loaded.
+  count), and neither it nor a poll on its day was ever posted on Discord,
+  where removing it would leave its event or message behind. A night whose
+  day is being voted on isn't empty either: cancelling it closes the poll,
+  which tells the voters. Needs `participants`, `interests` and `date_polls`
+  loaded.
   """
   @spec empty?(Session.t(), String.t() | nil) :: boolean()
   def empty?(session, default_host_id \\ nil) do
     # A host counts as someone going, unless it's only the series' own.
     session.host_id in [nil, default_host_id] and
       session.participants == [] and session.interests == [] and
-      is_nil(session.discord_event_id) and is_nil(session.discord_message_id)
+      is_nil(session.discord_event_id) and is_nil(session.discord_message_id) and
+      not Enum.any?(session.date_polls, &(&1.status == :open or &1.discord_message_id != nil))
   end
 
   @doc "The first date a `Series.update` changeset applies to: its `from`, but never in the past."
@@ -162,7 +166,7 @@ defmodule TableTime.Scheduling.Series.Propagation do
     occurrences =
       Session
       |> Ash.Query.filter(series_id == ^series_before.id and occurrence_date >= ^from)
-      |> Ash.Query.load([:participants, :interests])
+      |> Ash.Query.load([:participants, :interests, :date_polls])
       |> Ash.read!(tenant: guild, authorize?: false)
 
     plan = plan(rule_dates, occurrences, DateTime.utc_now(), series_after.starts_on)

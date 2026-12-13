@@ -300,6 +300,7 @@ defmodule TableTime.Scheduling.Session do
       change Changes.SetTimesFromLocal
       validate Validations.SessionTimes
       validate Validations.NotWhileDayPending
+      change Changes.GiveDay
       change Changes.DetachOccurrence
       change Changes.FlagLateChange
       change {Changes.BumpCalendarVersion, when_shown?: true}
@@ -352,12 +353,15 @@ defmodule TableTime.Scheduling.Session do
       change {Changes.FlagLateChange, cancel?: true}
       change Changes.BumpCalendarVersion
       change Changes.BumpSyncVersion
+      change Changes.CancelOpenPoll
     end
 
     update :complete do
+      require_atomic? false
       change transition_state(:completed)
       change set_attribute(:late_change?, false)
       change Changes.BumpSyncVersion
+      change Changes.CancelOpenPoll
     end
 
     update :reassign_venue do
@@ -384,6 +388,34 @@ defmodule TableTime.Scheduling.Session do
       """
 
       change atomic_update(:detached?, expr(detached? or not is_nil(series_id)))
+      change Changes.BumpCalendarVersion
+      change Changes.BumpSyncVersion
+    end
+
+    update :move_to_day do
+      description """
+      Moves the session to the day its poll was decided on, keeping its time of
+      day; see `Changes.DecidePoll`. Not a late change: the decision is
+      announced on its own, so the new times are what people are told.
+      """
+
+      require_atomic? false
+      argument :starts_at_local, :naive_datetime, allow_nil?: false
+      argument :ends_at_local, :naive_datetime, allow_nil?: false
+
+      validate attribute_equals(:status, :scheduled),
+        message: "only scheduled sessions can be moved"
+
+      change set_attribute(:tentative?, false)
+      change Changes.SetTimesFromLocal
+      validate Validations.SessionTimes
+      change {Changes.SetAnnouncedBaseline, times_only?: true}
+      change Changes.BumpCalendarVersion
+      change Changes.BumpSyncVersion
+    end
+
+    update :poll_closed do
+      description "Counts a poll on the session's day closing without moving it, which calendars and Discord show."
       change Changes.BumpCalendarVersion
       change Changes.BumpSyncVersion
     end
@@ -470,6 +502,8 @@ defmodule TableTime.Scheduling.Session do
              :touch_calendar,
              :request_sync,
              :poll_opened,
+             :move_to_day,
+             :poll_closed,
              :record_discord_ids,
              :mark_synced,
              :mark_announced

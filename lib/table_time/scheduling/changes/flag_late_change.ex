@@ -44,6 +44,10 @@ defmodule TableTime.Scheduling.Changes.FlagLateChange do
   defp set(changeset, attribute),
     do: Ash.Changeset.atomic_update(changeset, attribute, Ash.Expr.expr(true))
 
+  # A tentative session was never announced, so no edit of it is news; nor
+  # is the edit that gives it a day (`Changes.GiveDay`).
+  defp relevant_change?(%{data: %{tentative?: true}}), do: false
+
   defp relevant_change?(changeset) do
     venue_id = Ash.Changeset.get_argument(changeset, :venue_id)
 

@@ -52,11 +52,24 @@ defmodule TableTime.Scheduling.Changes.EnsureRoom do
       Ash.exists?(Ash.Query.filter(participants, user_id == ^user_id), opts) ->
         changeset
 
-      session.capacity && Ash.count!(participants, opts) >= session.capacity ->
+      full?(session, opts) ->
         Ash.Changeset.add_error(changeset, field: :session_id, message: "session is full")
 
       true ->
         changeset
     end
+  end
+
+  @doc """
+  Whether `session` has no seat left for someone who isn't going yet. For a
+  caller in a transaction of its own (`Changes.DecidePoll`): there, a refused
+  `join` would roll the whole transaction back.
+  """
+  @spec full?(map(), keyword()) :: boolean()
+  def full?(session, opts) do
+    session.capacity != nil and
+      Participant
+      |> Ash.Query.filter(session_id == ^session.id)
+      |> Ash.count!(opts) >= session.capacity
   end
 end

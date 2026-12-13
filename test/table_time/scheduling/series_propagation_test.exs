@@ -15,6 +15,7 @@ defmodule TableTime.Scheduling.SeriesPropagationTest do
           occurrence_date: date,
           status: :scheduled,
           detached?: false,
+          date_polls: [],
           starts_at: DateTime.new!(date, ~T[18:00:00])
         },
         Map.new(attrs)
@@ -71,6 +72,26 @@ defmodule TableTime.Scheduling.SeriesPropagationTest do
 
       refute Propagation.empty?(
                night(~D[2026-12-08], participants: [], interests: [], discord_event_id: 1)
+             )
+    end
+
+    test "a poll on its day that is open or was on Discord counts" do
+      empty = [participants: [], interests: []]
+
+      refute Propagation.empty?(night(~D[2026-12-08], empty ++ [date_polls: [%{status: :open}]]))
+
+      refute Propagation.empty?(
+               night(
+                 ~D[2026-12-08],
+                 empty ++ [date_polls: [%{status: :cancelled, discord_message_id: 1}]]
+               )
+             )
+
+      assert Propagation.empty?(
+               night(
+                 ~D[2026-12-08],
+                 empty ++ [date_polls: [%{status: :cancelled, discord_message_id: nil}]]
+               )
              )
     end
 

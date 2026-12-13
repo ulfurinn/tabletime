@@ -42,6 +42,38 @@ defmodule TableTime.Scheduling.SeriesLifecycleTest do
     assert by_date(ctx)[first.occurrence_date].status == :cancelled
   end
 
+  test "pausing cancels a night whose day is voted on, with its poll", ctx do
+    [first, second | _] = by_date(ctx) |> Map.values() |> Enum.sort_by(& &1.starts_at, DateTime)
+
+    poll =
+      date_poll_fixture(ctx.guild, ctx.owner, first, [
+        first.occurrence_date,
+        Date.add(first.occurrence_date, 1)
+      ])
+
+    # A closed poll whose message is on Discord: that message is to be updated.
+    closed =
+      date_poll_fixture(ctx.guild, ctx.owner, second, [
+        second.occurrence_date,
+        Date.add(second.occurrence_date, 1)
+      ])
+
+    Scheduling.cancel_date_poll!(closed, ctx.opts)
+    TableTime.TimeTravel.set(closed, discord_message_id: 42)
+
+    Scheduling.pause_series!(ctx.series, ctx.opts)
+
+    nights = by_date(ctx)
+    assert nights[first.occurrence_date].status == :cancelled
+    assert nights[second.occurrence_date].status == :cancelled
+
+    cancelled =
+      Ash.get!(TableTime.Scheduling.DatePoll, poll.id, tenant: ctx.guild, authorize?: false)
+
+    assert cancelled.status == :cancelled
+    assert cancelled.sync_version > poll.sync_version
+  end
+
   test "resuming books the removed nights again, but not the cancelled one", ctx do
     nights = by_date(ctx)
     [first | _] = nights |> Map.values() |> Enum.sort_by(& &1.starts_at, DateTime)

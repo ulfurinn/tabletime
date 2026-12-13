@@ -13,7 +13,10 @@ defmodule TableTime.Scheduling.DatePoll do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Ash.Notifier.PubSub],
-    extensions: [AshStateMachine]
+    extensions: [AshStateMachine, AshOban]
+
+  require Ash.Query
+  require Logger
 
   alias TableTime.Scheduling.{Changes, Validations}
 
@@ -28,23 +31,61 @@ defmodule TableTime.Scheduling.DatePoll do
     references do
       reference :guild, on_delete: :delete
       reference :session, on_delete: :delete
+      reference :decided_by, on_delete: :nilify
     end
   end
 
-  # `:*` stands for any update action. Deciding and cancelling come with
-  # their own actions later; the states they lead to are declared now.
+  # Deciding cancels the poll instead when no day is left that hasn't started.
   state_machine do
     state_attribute :status
     initial_states [:open]
     default_initial_state :open
 
     transitions do
-      transition :*, from: :open, to: [:decided, :cancelled]
+      transition :decide, from: :open, to: [:decided, :cancelled]
+      transition :cancel, from: :open, to: :cancelled
+      transition :abandon, from: :open, to: :cancelled
+    end
+  end
+
+  # Like `Session`'s triggers: see there.
+  oban do
+    use_tenant_from_record? true
+
+    triggers do
+      trigger :close do
+        action :close
+        read_action :for_triggers
+        queue :default
+        scheduler_queue :default
+        scheduler_cron "* * * * *"
+        # A decision that keeps failing would otherwise be tried again every
+        # minute for ever: after the last attempt, `on_error` cancels the poll,
+        # which takes it out of the trigger's `where`.
+        max_attempts 3
+        on_error :abandon
+        worker_module_name __MODULE__.Close.Worker
+        scheduler_module_name __MODULE__.Close.Scheduler
+        where expr(status == :open and closes_at <= now())
+      end
     end
   end
 
   actions do
     defaults [:read]
+
+    read :for_triggers do
+      description "Polls of every guild, for AshOban's schedulers."
+      multitenancy :allow_global
+      pagination keyset?: true, required?: false
+    end
+
+    # The job doesn't check the trigger's `where` again, so `close/2` does.
+    action :close do
+      description "Decides the poll by its votes once its deadline has passed."
+      argument :primary_key, :map, allow_nil?: false
+      run fn input, _context -> close(input.arguments.primary_key["id"], input.tenant) end
+    end
 
     read :open_for_session do
       description "The session's open poll, with its days in order, whether each has started, and their vote counts."
@@ -66,6 +107,64 @@ defmodule TableTime.Scheduling.DatePoll do
       change Changes.MarkDayPending
     end
 
+    update :decide do
+      description """
+      Decides the poll on `option_id`'s day, or without one on the day with the
+      most votes; see `Changes.DecidePoll`.
+      """
+
+      argument :option_id, :uuid
+      require_atomic? false
+
+      # Part of the UPDATE's WHERE: if the poll was decided or cancelled since
+      # it was read, nothing is updated and the action fails as stale.
+      change filter(expr(status == :open))
+      # Reads the poll again, locked until the transaction ends, before the
+      # hooks below run on it.
+      change get_and_lock_for_update()
+      # `relate_actor` sets `decided_by` to the actor; with no actor, the
+      # deadline job, it stays nil.
+      change relate_actor(:decided_by, allow_nil?: true)
+      change Changes.DecidePoll
+      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.MarkDaySettled
+    end
+
+    update :cancel do
+      description "Closes the poll without deciding; the session stays on its day."
+      require_atomic? false
+
+      change filter(expr(status == :open))
+      validate Validations.PollCancellable
+      change transition_state(:cancelled)
+      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.MarkDaySettled
+    end
+
+    update :abandon do
+      description "Cancels a poll the deadline couldn't decide; the `:close` trigger's `on_error`."
+      require_atomic? false
+      # AshOban passes the last attempt's error.
+      argument :error, :term
+
+      change filter(expr(status == :open))
+      change transition_state(:cancelled)
+      change atomic_update(:sync_version, expr(sync_version + 1))
+      change Changes.MarkDaySettled
+
+      change after_action(fn changeset, poll, _context ->
+               error = Ash.Changeset.get_argument(changeset, :error)
+               reason = if is_exception(error), do: Exception.message(error), else: inspect(error)
+
+               Logger.warning(
+                 "Cancelled date poll #{poll.id}: it couldn't be decided at its deadline: " <>
+                   reason
+               )
+
+               {:ok, poll}
+             end)
+    end
+
     update :request_sync do
       description "Marks the poll for a Discord sync after a vote."
       change atomic_update(:sync_version, expr(sync_version + 1))
@@ -83,11 +182,11 @@ defmodule TableTime.Scheduling.DatePoll do
     end
 
     # Whoever may edit the session runs its poll.
-    policy action(:open) do
+    policy action([:open, :decide, :cancel]) do
       authorize_if TableTime.Scheduling.Checks.CanEditSession
     end
 
-    policy action(:request_sync) do
+    policy action([:close, :abandon, :request_sync]) do
       forbid_if always()
     end
   end
@@ -115,11 +214,6 @@ defmodule TableTime.Scheduling.DatePoll do
     attribute :closes_at, :utc_datetime do
       description "When the poll is decided by its votes, if nobody decides it before."
       allow_nil? false
-      public? true
-    end
-
-    attribute :decided_option_id, :uuid do
-      description "The day the poll was decided on."
       public? true
     end
 
@@ -164,6 +258,18 @@ defmodule TableTime.Scheduling.DatePoll do
       public? true
     end
 
+    # Defines `decided_option_id` too. The option belongs to this poll in
+    # turn: a pair of references that point at each other.
+    belongs_to :decided_option, TableTime.Scheduling.DatePollOption do
+      description "The day the poll was decided on."
+      public? true
+    end
+
+    belongs_to :decided_by, TableTime.Accounts.User do
+      description "Who decided the poll; nobody if the deadline did."
+      public? true
+    end
+
     has_many :options, TableTime.Scheduling.DatePollOption do
       destination_attribute :poll_id
       sort date: :asc
@@ -176,4 +282,34 @@ defmodule TableTime.Scheduling.DatePoll do
       where: expr(status == :open),
       message: "already has an open poll"
   end
+
+  @doc false
+  # `:close`: decides the poll, unless it's no longer open or its deadline
+  # hasn't come. A decision made meanwhile is just as good.
+  def close(id, tenant) do
+    opts = [tenant: tenant, authorize?: false]
+    now = DateTime.utc_now()
+
+    __MODULE__
+    |> Ash.Query.filter(id == ^id and status == :open and closes_at <= ^now)
+    |> Ash.read_one(opts)
+    |> case do
+      {:ok, nil} ->
+        :ok
+
+      {:ok, poll} ->
+        case Ash.update(poll, %{}, [action: :decide] ++ opts) do
+          {:ok, _} -> :ok
+          {:error, error} -> if stale?(error), do: :ok, else: {:error, error}
+        end
+
+      error ->
+        error
+    end
+  end
+
+  defp stale?(%Ash.Error.Invalid{errors: errors}),
+    do: Enum.any?(errors, &match?(%Ash.Error.Changes.StaleRecord{}, &1))
+
+  defp stale?(_error), do: false
 end

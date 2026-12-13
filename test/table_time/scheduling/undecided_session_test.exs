@@ -85,4 +85,58 @@ defmodule TableTime.Scheduling.UndecidedSessionTest do
 
     assert session.title == "Renamed"
   end
+
+  # The poll ended without a day: `:abandon` is what the deadline job does.
+  defp undecided(ctx) do
+    {:ok, session} = book(ctx)
+
+    Scheduling.get_open_poll!(session.id, actor: ctx.host, tenant: ctx.guild)
+    |> Ash.Changeset.for_update(:abandon, %{}, tenant: ctx.guild, authorize?: false)
+    |> Ash.update!()
+
+    Ash.reload!(session, authorize?: false)
+  end
+
+  defp shown(session),
+    do: Ash.load!(session, [:discord_visible?, :in_feeds?], authorize?: false)
+
+  @tag :capture_log
+  test "a session whose poll decided nothing is given a day by an edit", ctx do
+    session = undecided(ctx)
+
+    assert {:ok, renamed} =
+             Scheduling.update_session(session, %{title: "Renamed"},
+               actor: ctx.host,
+               tenant: ctx.guild
+             )
+
+    assert renamed.tentative?
+
+    assert {:ok, given} =
+             Scheduling.update_session(
+               renamed,
+               %{starts_at_local: local_in(8, 18), ends_at_local: local_in(8, 23)},
+               actor: ctx.host,
+               tenant: ctx.guild
+             )
+
+    refute given.tentative?
+    assert %{discord_visible?: true, in_feeds?: true} = shown(given)
+  end
+
+  test "an edit doesn't give a day while one is being voted on", ctx do
+    {:ok, session} = book(ctx)
+    local = DateTime.shift_zone!(session.starts_at, session.timezone) |> DateTime.to_naive()
+
+    # The same times: nothing moves, so the edit itself is allowed.
+    assert {:ok, renamed} =
+             Scheduling.update_session(
+               session,
+               %{title: "Renamed", starts_at_local: local},
+               actor: ctx.host,
+               tenant: ctx.guild
+             )
+
+    assert renamed.tentative?
+  end
 end
