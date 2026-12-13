@@ -171,4 +171,119 @@ defmodule TableTime.Discord.SeriesCommandsTest do
       refute by_title(ctx, "Tuesday games")
     end
   end
+
+  describe "edit" do
+    defp edit_command(ctx, options, member \\ nil) do
+      options = Map.merge(%{"series" => ctx.series.id}, options)
+      interact(command(ctx.guild, ["tabletime", "series", "edit"], options, member || ctx.member))
+    end
+
+    defp submit_edit(ctx, form, fields),
+      do: interact(modal(ctx.guild, form["data"]["custom_id"], fields, ctx.member))
+
+    # What Discord sends back for an untouched form: every input, as text.
+    defp filled(form), do: Map.new(inputs(form), fn {id, value} -> {id, value || ""} end)
+
+    defp night_titles(ctx) do
+      ctx.series.id
+      |> Scheduling.list_series_nights!(tenant: ctx.guild, authorize?: false)
+      |> Enum.map(&{&1.occurrence_date, &1.title})
+    end
+
+    test "opens a form with the series in it", ctx do
+      form = edit_command(ctx, %{})
+      assert form["data"]["title"] == "Change the series"
+
+      assert inputs(form) == %{
+               "title" => "Board games",
+               "time" => "19:00–23:00",
+               # Empty values aren't sent.
+               "last" => nil,
+               "capacity" => nil,
+               "notes" => nil
+             }
+    end
+
+    test "changes the nights from the one picked", ctx do
+      [{first, _}, {second, _} | _] = night_titles(ctx)
+
+      form = edit_command(ctx, %{"from" => Date.to_iso8601(second)})
+      reply = text(submit_edit(ctx, form, %{filled(form) | "title" => "Renamed"}))
+      assert reply =~ ~r/Changed “Renamed” from <t:\d+:D>\./
+
+      titles = Map.new(night_titles(ctx))
+      assert titles[first] == "Board games"
+      assert titles[second] == "Renamed"
+    end
+
+    test "a from date that isn't one of its nights is refused", ctx do
+      assert text(edit_command(ctx, %{"from" => "1999-01-01"})) == "Pick a date from the list."
+    end
+
+    test "a description too long for the form is left out, and kept", ctx do
+      long = String.duplicate("a", 4001)
+
+      Scheduling.update_series!(ctx.series, %{description: long},
+        tenant: ctx.guild,
+        authorize?: false
+      )
+
+      form = edit_command(ctx, %{})
+      refute Map.has_key?(inputs(form), "notes")
+      submit_edit(ctx, form, %{filled(form) | "title" => "Renamed"})
+
+      series = Ash.reload!(ctx.series, tenant: ctx.guild, authorize?: false)
+      assert series.title == "Renamed"
+      assert series.description == long
+    end
+
+    test "a late change lists the nights and waits for a yes", ctx do
+      guild = set_up_guild_fixture(%{late_change_window_hours: 96})
+      owner = member_fixture(guild)
+      series = series_fixture(guild, owner, %{title: "Board games"})
+      ctx = %{ctx | guild: guild, owner: owner, series: series, member: member_of(owner)}
+
+      form = edit_command(ctx, %{})
+      response = submit_edit(ctx, form, %{filled(form) | "time" => "20:00–23:00"})
+      assert text(response) =~ TableTime.Scheduling.LateWarning.text()
+      assert text(response) =~ ~r/<t:\d+:F>/
+      assert Ash.reload!(series, tenant: guild, authorize?: false).start_time == ~T[19:00:00]
+
+      assert text(press(ctx, response, "Change it anyway")) =~ "Changed"
+      assert Ash.reload!(series, tenant: guild, authorize?: false).start_time == ~T[20:00:00]
+    end
+
+    test "a form is used once", ctx do
+      form = edit_command(ctx, %{})
+      submit_edit(ctx, form, %{filled(form) | "title" => "Once"})
+      assert text(submit_edit(ctx, form, %{filled(form) | "title" => "Twice"})) =~ "expired"
+      assert Ash.reload!(ctx.series, tenant: ctx.guild, authorize?: false).title == "Once"
+    end
+
+    test "the first night is suggested from its upcoming nights", ctx do
+      path = ["tabletime", "series", "edit"]
+
+      response =
+        interact(%{
+          autocomplete(ctx.guild, path, {"from", ""}, ctx.member)
+          | options: %{"series" => ctx.series.id, "from" => ""}
+        })
+
+      dates = night_titles(ctx) |> Enum.map(&Date.to_iso8601(elem(&1, 0))) |> Enum.uniq()
+      assert Enum.map(choices(response), & &1["value"]) == Enum.take(dates, 25)
+      assert hd(choices(response))["name"] =~ ~r/^\w{3} \d{1,2} \w{3}$/
+
+      unknown =
+        interact(%{
+          autocomplete(ctx.guild, path, {"from", ""}, ctx.member)
+          | options: %{"series" => "nope", "from" => ""}
+        })
+
+      assert choices(unknown) == []
+    end
+
+    test "only the owner and moderators may", ctx do
+      assert text(edit_command(ctx, %{}, discord_member())) == "You're not allowed to do that."
+    end
+  end
 end

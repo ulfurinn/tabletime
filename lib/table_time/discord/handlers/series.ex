@@ -1,7 +1,7 @@
 defmodule TableTime.Discord.Handlers.Series do
   @moduledoc """
-  `/tabletime series list | new | pause | resume | end`. Starting one opens
-  a form, like booking. Pausing and resuming act at once; ending asks first,
+  `/tabletime series list | new | edit | pause | resume | end`. Starting
+  and changing one open a form, like booking. Pausing and resuming act at once; ending asks first,
   through the same confirm and discard buttons as cancelling a session.
   """
 
@@ -12,6 +12,8 @@ defmodule TableTime.Discord.Handlers.Series do
   alias TableTime.Discord.Handlers.Suggestions
   alias TableTime.Discord.Payloads
   alias TableTime.Discord.Response
+  alias TableTime.Discord.SeriesInput
+  alias TableTime.Discord.TimeInput
   alias TableTime.Scheduling
   alias TableTime.Scheduling.Recurrence
   alias TableTimeWeb.Links
@@ -32,6 +34,23 @@ defmodule TableTime.Discord.Handlers.Series do
       |> Map.merge(host(options["host"], interaction, context))
 
     Form.open(%{intent: :new_series, fields: fields}, context)
+  end
+
+  def handle(%{path: [_, _, "edit"], options: options} = interaction, context) do
+    with {:ok, series} <- SeriesInput.editable(options["series"], context),
+         {:ok, from} <- from(series, options["from"], context) do
+      fields =
+        series
+        |> current()
+        |> Form.fitting(:edit_series)
+        |> Map.merge(Map.take(options, ["venue", "day", "every"]))
+        |> Map.merge(host(options["host"], interaction, context))
+        |> Map.put("from", from)
+
+      Form.open(%{intent: :edit_series, series_id: series.id, fields: fields}, context)
+    else
+      {:refused, message} -> Response.message(message)
+    end
   end
 
   def handle(%{path: [_, _, "pause"], options: options}, context) do
@@ -78,6 +97,30 @@ defmodule TableTime.Discord.Handlers.Series do
         {:error, error} -> {:refused, ErrorText.from(error)}
       end
     end
+  end
+
+  # The first night to change: one of its upcoming nights, the next by default.
+  defp from(series, picked, %{guild: guild}) do
+    dates = SeriesInput.upcoming_dates(series, guild)
+
+    cond do
+      picked in [nil, ""] -> {:ok, List.first(dates) || Date.to_iso8601(Date.utc_today())}
+      picked in dates -> {:ok, picked}
+      true -> {:refused, "Pick a date from the list."}
+    end
+  end
+
+  # What the form starts with.
+  defp current(series) do
+    ends = Time.add(series.start_time, series.duration_minutes, :minute)
+
+    %{
+      "title" => series.title,
+      "time" => TimeInput.format_time_range(series.start_time, ends),
+      "last" => if(series.ends_on, do: TimeInput.format_date(series.ends_on), else: ""),
+      "capacity" => if(series.capacity, do: to_string(series.capacity), else: ""),
+      "notes" => series.description || ""
+    }
   end
 
   # The member picked comes with the interaction; they may be new to Table Time.

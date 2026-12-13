@@ -112,6 +112,15 @@ defmodule TableTime.Discord.SeriesInput do
     end
   end
 
+  @doc "The dates of a series' upcoming nights, as ISO dates, in order."
+  @spec upcoming_dates(Series.t(), map()) :: [String.t()]
+  def upcoming_dates(series, guild) do
+    series.id
+    |> Scheduling.list_series_nights!(tenant: guild, authorize?: false)
+    |> Enum.map(&Date.to_iso8601(&1.occurrence_date))
+    |> Enum.uniq()
+  end
+
   ## Reading the fields
 
   defp params(fields, tz) do

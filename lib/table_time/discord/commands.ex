@@ -24,6 +24,7 @@ defmodule TableTime.Discord.Commands do
           | :calendar
           | :list_series
           | :new_series
+          | :edit_series
           | :pause_series
           | :resume_series
           | :end_series
@@ -159,6 +160,25 @@ defmodule TableTime.Discord.Commands do
                   venue_option("Where; type a new name to add it", true),
                   day_option(true),
                   every_option(true),
+                  host_option()
+                ]
+              },
+              %{
+                name: "edit",
+                intent: :edit_series,
+                description: "Change a series from one of its nights on",
+                options: [
+                  series_option(),
+                  %{
+                    name: "from",
+                    description: "The first night to change; the next one if empty",
+                    type: @string,
+                    required: false,
+                    autocomplete: true
+                  },
+                  venue_option("Move it to another venue", false),
+                  day_option(false),
+                  every_option(false),
                   host_option()
                 ]
               },

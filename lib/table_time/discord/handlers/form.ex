@@ -14,6 +14,7 @@ defmodule TableTime.Discord.Handlers.Form do
   alias TableTime.Discord.Response
   alias TableTime.Discord.SeriesInput
   alias TableTime.Discord.TimeInput
+  alias TableTime.Scheduling
   alias TableTime.Scheduling.LateWarning
   alias TableTime.Scheduling.Recurrence
   alias TableTimeWeb.Links
@@ -44,7 +45,20 @@ defmodule TableTime.Discord.Handlers.Form do
     %{id: "notes", label: "Description", required?: false, long?: true, max: 4000}
   ]
 
-  @titles %{book: "Book a session", edit: "Change the session", new_series: "Start a series"}
+  @last %{
+    id: "last",
+    label: "Last night (empty: no end)",
+    placeholder: "15 jun",
+    required?: false,
+    max: 40
+  }
+
+  @titles %{
+    book: "Book a session",
+    edit: "Change the session",
+    new_series: "Start a series",
+    edit_series: "Change the series"
+  }
 
   @doc "Keeps the draft and shows its form."
   def open(draft, %{guild: guild, actor: actor}),
@@ -86,6 +100,9 @@ defmodule TableTime.Discord.Handlers.Form do
   defp inputs(intent) when intent in [:book, :edit], do: @session_inputs
   defp inputs(:new_series), do: @series_inputs
 
+  defp inputs(:edit_series),
+    do: Enum.map(@series_inputs, &if(&1.id == "first", do: @last, else: &1))
+
   defp show(key, draft) do
     inputs =
       for input <- inputs(draft.intent),
@@ -105,6 +122,14 @@ defmodule TableTime.Discord.Handlers.Form do
         key = Drafts.put(actor.id, guild.id, draft)
 
         Response.message(LateWarning.text(),
+          buttons: [{"Change it anyway", "confirm:#{key}"}, {"Discard", "discard:#{key}"}]
+        )
+
+      {:confirm, {:late, nights}} ->
+        key = Drafts.put(actor.id, guild.id, draft)
+        lines = for night <- nights, do: "- <t:#{DateTime.to_unix(night.starts_at)}:F>"
+
+        Response.message(Enum.join([LateWarning.text() | lines], "\n"),
           buttons: [{"Change it anyway", "confirm:#{key}"}, {"Discard", "discard:#{key}"}]
         )
 
@@ -141,6 +166,9 @@ defmodule TableTime.Discord.Handlers.Form do
   defp run(%{intent: :new_series} = draft, context, _confirmed?),
     do: SeriesInput.create(draft.fields, context)
 
+  defp run(%{intent: :edit_series} = draft, context, confirmed?),
+    do: SeriesInput.edit(draft.series_id, draft.fields, context, confirmed?: confirmed?)
+
   # Says how the rule and times were understood.
   defp done(%{intent: :new_series}, series, %{guild: guild}) do
     series = Ash.load!(series, :next_night_at, tenant: guild, authorize?: false)
@@ -155,6 +183,18 @@ defmodule TableTime.Discord.Handlers.Form do
     "Started “#{Payloads.truncate(series.title, 80)}”: #{Recurrence.describe(series.recurrence)}, " <>
       "#{TimeInput.format_time_range(series.start_time, ends)}, #{first}.\n" <>
       Links.series(series, guild)
+  end
+
+  defp done(%{intent: :edit_series} = draft, series, %{guild: guild}) do
+    from = draft.fields["from"]
+
+    night =
+      series.id
+      |> Scheduling.list_series_nights!(tenant: guild, authorize?: false)
+      |> Enum.find(&(Date.to_iso8601(&1.occurrence_date) == from))
+
+    when_text = if night, do: "<t:#{DateTime.to_unix(night.starts_at)}:D>", else: from
+    "Changed “#{Payloads.truncate(series.title, 80)}” from #{when_text}."
   end
 
   # Says how the times were understood.

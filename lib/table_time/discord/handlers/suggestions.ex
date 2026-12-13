@@ -1,8 +1,9 @@
 defmodule TableTime.Discord.Handlers.Suggestions do
-  @moduledoc "Autocomplete for the venue, session and series options."
+  @moduledoc "Autocomplete for the venue, session and series options, and a series' nights."
 
   alias TableTime.Discord.Payloads
   alias TableTime.Discord.Response
+  alias TableTime.Discord.SeriesInput
   alias TableTime.Scheduling
   alias TableTime.Scheduling.Recurrence
 
@@ -16,6 +17,9 @@ defmodule TableTime.Discord.Handlers.Suggestions do
 
   def handle(%{focused: {"series", typed}}, context),
     do: Response.choices(series(String.downcase(typed || ""), context))
+
+  def handle(%{focused: {"from", _typed}, options: options}, context),
+    do: Response.choices(nights(options["series"], context))
 
   def handle(_interaction, _context), do: Response.choices([])
 
@@ -60,6 +64,18 @@ defmodule TableTime.Discord.Handlers.Suggestions do
     |> Enum.map(
       &{Payloads.truncate("#{&1.title} · #{Recurrence.describe(&1.recurrence)}", 100), &1.id}
     )
+  end
+
+  # The dates of the series' upcoming nights, for "from".
+  defp nights(series_id, %{guild: guild} = context) do
+    case SeriesInput.editable(series_id || "", context) do
+      {:ok, series} ->
+        for date <- SeriesInput.upcoming_dates(series, guild),
+            do: {Calendar.strftime(Date.from_iso8601!(date), "%a %-d %b"), date}
+
+      {:refused, _} ->
+        []
+    end
   end
 
   defp opts(%{guild: guild, actor: actor}), do: [actor: actor, tenant: guild]
