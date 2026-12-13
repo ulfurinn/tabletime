@@ -160,7 +160,7 @@ defmodule TableTime.Discord.Commands do
                   venue_option("Where; type a new name to add it", true),
                   day_option(true),
                   every_option(true),
-                  host_option()
+                  host_option("Who hosts each night; empty to ask for a volunteer")
                 ]
               },
               %{
@@ -179,7 +179,7 @@ defmodule TableTime.Discord.Commands do
                   venue_option("Move it to another venue", false),
                   day_option(false),
                   every_option(false),
-                  host_option()
+                  host_option("Who hosts each night from now on; empty to keep the host")
                 ]
               },
               %{
@@ -282,10 +282,10 @@ defmodule TableTime.Discord.Commands do
     }
   end
 
-  defp host_option do
+  defp host_option(description) do
     %{
       name: "host",
-      description: "Who hosts each night; empty to ask for a volunteer",
+      description: description,
       type: @user,
       required: false
     }

@@ -60,8 +60,12 @@ defmodule TableTime.Discord.CommandsTest do
              %{name: "venue", type: 3, required: false, autocomplete: true},
              %{name: "day", type: 3, required: false},
              %{name: "every", type: 3, required: false},
-             %{name: "host", type: 6, required: false}
+             %{name: "host", type: 6, required: false, description: host}
            ] = edit.options
+
+    # Left empty, editing keeps the host; only starting asks for a volunteer.
+    assert host =~ "keep"
+    refute host =~ "volunteer"
   end
 
   test "setup is only for Manage Server, and everything only for servers" do
