@@ -9,12 +9,12 @@ defmodule TableTime.TimeTravel do
     set(session, starts_at: DateTime.add(ends_at, -4, :hour), ends_at: ends_at)
   end
 
-  @doc "Writes columns of `session` directly."
-  def set(session, columns) do
-    id = Ecto.UUID.dump!(session.id)
+  @doc "Writes columns of `record` (a session, a poll, ...) directly."
+  def set(%resource{} = record, columns) do
+    table = AshPostgres.DataLayer.Info.table(resource)
+    id = Ecto.UUID.dump!(record.id)
 
-    {1, _} =
-      TableTime.Repo.update_all(from(s in "sessions", where: s.id == ^id), set: columns)
+    {1, _} = TableTime.Repo.update_all(from(r in table, where: r.id == ^id), set: columns)
 
     :ok
   end

@@ -346,6 +346,17 @@ defmodule TableTime.Scheduling.Session do
       change Changes.BumpSyncVersion
     end
 
+    update :poll_opened do
+      description """
+      Counts a poll opening on the session's day, which calendars and Discord
+      show. A series' night is detached, like by any edit of the one night.
+      """
+
+      change atomic_update(:detached?, expr(detached? or not is_nil(series_id)))
+      change Changes.BumpCalendarVersion
+      change Changes.BumpSyncVersion
+    end
+
     update :record_discord_ids do
       description "Keeps the IDs of the Discord copies as soon as they exist, so that a retry updates them."
 
@@ -427,6 +438,7 @@ defmodule TableTime.Scheduling.Session do
              :reassign_venue,
              :touch_calendar,
              :request_sync,
+             :poll_opened,
              :record_discord_ids,
              :mark_synced,
              :mark_announced
@@ -635,6 +647,17 @@ defmodule TableTime.Scheduling.Session do
     has_many :interests, TableTime.Scheduling.Interest do
       public? true
     end
+
+    has_many :date_polls, TableTime.Scheduling.DatePoll do
+      public? true
+    end
+
+    # A relationship can carry a filter of its own: this one is the polls
+    # relationship narrowed to the poll that's still open, if there is one.
+    has_one :open_poll, TableTime.Scheduling.DatePoll do
+      filter expr(status == :open)
+      public? true
+    end
   end
 
   calculations do
@@ -672,6 +695,12 @@ defmodule TableTime.Scheduling.Session do
 
     calculate :interested?, :boolean, expr(exists(interests, user_id == ^actor(:id))) do
       description "Whether the actor is interested."
+      public? true
+    end
+
+    # `exists/1` on a relationship takes its filter along: here, `open_poll`'s.
+    calculate :day_pending?, :boolean, expr(exists(open_poll)) do
+      description "Whether a poll on the session's day is open."
       public? true
     end
   end

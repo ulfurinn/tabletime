@@ -101,6 +101,15 @@ defmodule TableTime.Fixtures do
     )
   end
 
+  @doc "An open poll on `session` with `dates` as its days, opened by `organiser`."
+  def date_poll_fixture(guild, organiser, session, dates) do
+    Scheduling.open_date_poll!(%{session_id: session.id, dates: dates},
+      actor: organiser,
+      tenant: guild,
+      authorize?: false
+    )
+  end
+
   def session_fixture(guild, host, attrs \\ %{}) do
     attrs = Map.new(attrs)
     venue_id = Map.get_lazy(attrs, :venue_id, fn -> venue_fixture(guild).id end)

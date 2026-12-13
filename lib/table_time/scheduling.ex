@@ -1,7 +1,7 @@
 defmodule TableTime.Scheduling do
   @moduledoc """
   Guilds (Discord servers) and everything booked in them: sessions, series,
-  venues, participants and interest.
+  venues, participants, interest, and polls on a session's day.
 
   Everything except `Guild` is multitenant on `guild_id`, so every call into
   it needs a `tenant:` (a guild or its id).
@@ -84,6 +84,17 @@ defmodule TableTime.Scheduling do
       define :mark_interested, action: :mark_interested, args: [:session_id]
       define :unmark_interested, action: :unmark_interested
       define :list_interests, action: :read
+    end
+
+    resource TableTime.Scheduling.DatePoll do
+      define :open_date_poll, action: :open
+      define :get_open_poll, action: :open_for_session, args: [:session_id]
+    end
+
+    resource TableTime.Scheduling.DatePollOption
+
+    resource TableTime.Scheduling.DatePollVote do
+      define :toggle_day_vote, action: :toggle, args: [:option_id]
     end
   end
 end
