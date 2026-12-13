@@ -179,7 +179,7 @@ defmodule TableTime.Discord.SeriesInput do
 
   defp first(text, tz) do
     case blank_to_nil(text) do
-      nil -> {:ok, Date.utc_today()}
+      nil -> {:ok, tz |> DateTime.now!() |> DateTime.to_date()}
       text -> date(text, tz)
     end
   end

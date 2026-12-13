@@ -93,6 +93,23 @@ defmodule TableTime.Discord.SeriesInputTest do
       assert series.default_host_id == host.id
     end
 
+    test "an empty first night is today in the server's time zone", ctx do
+      # Between them, these two are on another date than UTC at any hour.
+      for tz <- ["Pacific/Kiritimati", "Etc/GMT+12"] do
+        guild = guild_fixture(%{default_timezone: tz})
+        owner = member_fixture(guild)
+        venue = venue_fixture(guild)
+
+        assert {:ok, series} =
+                 SeriesInput.create(
+                   new_fields(%{venue: venue}, %{"first" => ""}),
+                   %{guild: guild, actor: owner}
+                 )
+
+        assert series.starts_on == tz |> DateTime.now!() |> DateTime.to_date(), tz
+      end
+    end
+
     test "refuses what it can't read", ctx do
       assert {:invalid, _} = create(ctx, %{"day" => nil})
 
