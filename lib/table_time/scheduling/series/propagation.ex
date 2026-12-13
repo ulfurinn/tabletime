@@ -67,10 +67,13 @@ defmodule TableTime.Scheduling.Series.Propagation do
       not Enum.any?(session.date_polls, &(&1.status == :open or &1.discord_message_id != nil))
   end
 
-  @doc "The first date a `Series.update` changeset applies to: its `from`, but never in the past."
+  @doc """
+  The first date a `Series.update` changeset applies to: its `from`, but
+  never before today in the series' time zone.
+  """
   @spec from(Ash.Changeset.t()) :: Date.t()
   def from(changeset) do
-    today = Date.utc_today()
+    today = TableTime.Scheduling.today(Ash.Changeset.get_attribute(changeset, :timezone))
 
     case Ash.Changeset.get_argument(changeset, :from) do
       nil -> today
@@ -154,7 +157,7 @@ defmodule TableTime.Scheduling.Series.Propagation do
 
   # The plan, with what each kept night is to become.
   defp changes(series_before, series_after, from, guild) do
-    today = Date.utc_today()
+    today = TableTime.Scheduling.today(series_after.timezone)
     through = Date.add(today, Materialise.horizon_days())
 
     until =

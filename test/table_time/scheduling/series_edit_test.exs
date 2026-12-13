@@ -118,6 +118,19 @@ defmodule TableTime.Scheduling.SeriesEditTest do
     assert by_date(ctx)[first.occurrence_date].status == :cancelled
   end
 
+  test "an edit with no `from` starts today in the series' zone", ctx do
+    zone = zone_off_utc_date()
+    series = series_fixture(ctx.guild, ctx.owner, %{timezone: zone})
+
+    changeset =
+      Ash.Changeset.for_update(series, :update, %{title: "Renamed"},
+        actor: ctx.owner,
+        tenant: ctx.guild
+      )
+
+    assert Propagation.from(changeset) == Scheduling.today(zone)
+  end
+
   test "nights before `from` are left alone, and `from` can't be in the past", ctx do
     [first, second | _] = nights(ctx)
 
