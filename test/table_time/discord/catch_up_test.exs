@@ -300,4 +300,15 @@ defmodule TableTime.Discord.CatchUpTest do
     assert_received {:discord, :delete, ["channels", "700", "messages", _], _}
     assert list(ctx).status == :done
   end
+
+  test "setting a server up asks for a catch-up" do
+    guild = guild_fixture()
+
+    Scheduling.setup_guild!(guild, %{booking_channel_id: 700, default_timezone: "Etc/UTC"},
+      authorize?: false
+    )
+
+    jobs = Repo.all(from j in Oban.Job, where: like(j.worker, "%CatchUpEvents%"))
+    assert [_] = Enum.filter(jobs, &(&1.args["primary_key"]["id"] == guild.id))
+  end
 end

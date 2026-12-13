@@ -20,6 +20,8 @@ defmodule TableTime.Discord.Permissions do
   @create_public_threads 1 <<< 35
   @send_messages_in_threads 1 <<< 38
   @create_events 1 <<< 44
+  # Manage Events too (`@manage_events`): to take over and edit events
+  # people make by hand.
 
   @type role :: %{:id => integer(), :permissions => integer(), optional(atom()) => term()}
   @type guild :: %{:id => integer(), :owner_id => integer(), optional(atom()) => term()}
@@ -61,7 +63,7 @@ defmodule TableTime.Discord.Permissions do
   @spec bot() :: non_neg_integer()
   def bot do
     @view_channels ||| @send_messages ||| @embed_links ||| @create_public_threads |||
-      @send_messages_in_threads ||| @create_events
+      @send_messages_in_threads ||| @create_events ||| @manage_events
   end
 
   defp any?(permissions, flags), do: (permissions &&& flags) != 0

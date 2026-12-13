@@ -37,8 +37,10 @@ Without `DISCORD_TOKEN` everything but the bot runs.
 
 Invite the bot with the `bot` and `applications.commands` scopes and these
 permissions: View Channels, Send Messages, Embed Links, Create Public Threads,
-Send Messages in Threads and Create Events. It needs no privileged intents.
-Manage Events isn't needed: the bot only touches events it created itself.
+Send Messages in Threads, Create Events and Manage Events. It needs no
+privileged intents. Manage Events lets it take over events people make by hand
+in Discord and keep them in step with Table Time; without it, it asks, and
+explains what's missing when someone says yes.
 
 The home page (for people without servers) and the server switcher have a link
 for that. In dev it has the scopes and permissions. In prod it only has the

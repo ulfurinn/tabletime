@@ -18,7 +18,7 @@ defmodule TableTime.Discord.InstallTest do
              "scope" => "bot applications.commands",
              # View Channels, Send Messages, Embed Links, Create Public
              # Threads, Send Messages in Threads, Create Events.
-             "permissions" => "17901423709184"
+             "permissions" => "17910013643776"
            }
   end
 

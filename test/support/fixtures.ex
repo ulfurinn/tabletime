@@ -3,6 +3,8 @@ defmodule TableTime.Fixtures do
   Test data built through the real actions, with authorization skipped.
   """
 
+  import Ecto.Query, only: [from: 2]
+
   alias TableTime.Accounts
   alias TableTime.Scheduling
 
@@ -29,15 +31,29 @@ defmodule TableTime.Fixtures do
     end
   end
 
-  @doc "A guild where `/tabletime-setup` has been run."
+  @doc """
+  A guild where `/tabletime-setup` has been run. The catch-up on its Discord
+  events that setup asks for is dropped: tests that drain the queue would
+  run it against stubs that know nothing of events.
+  """
   def set_up_guild_fixture(attrs \\ %{}) do
     {setup, attrs} = attrs |> Map.new() |> Map.split([:booking_channel_id, :default_timezone])
 
-    Scheduling.setup_guild!(
-      guild_fixture(attrs),
-      Enum.into(setup, %{booking_channel_id: unique_discord_id(), default_timezone: "Etc/UTC"}),
-      authorize?: false
+    guild =
+      Scheduling.setup_guild!(
+        guild_fixture(attrs),
+        Enum.into(setup, %{booking_channel_id: unique_discord_id(), default_timezone: "Etc/UTC"}),
+        authorize?: false
+      )
+
+    TableTime.Repo.delete_all(
+      from j in Oban.Job,
+        where:
+          like(j.worker, "%CatchUpEvents%") and
+            fragment("?->'primary_key'->>'id'", j.args) == ^guild.id
     )
+
+    guild
   end
 
   def user_fixture(attrs \\ %{}) do
