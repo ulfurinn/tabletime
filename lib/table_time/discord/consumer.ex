@@ -14,6 +14,7 @@ defmodule TableTime.Discord.Consumer do
   alias Nostrum.Snowflake
   alias TableTime.Discord.Commands
   alias TableTime.Discord.Event
+  alias TableTime.Discord.EventWatch
   alias TableTime.Discord.Guilds
   alias TableTime.Discord.Interactions
   alias TableTime.Discord.InterestSync
@@ -41,6 +42,9 @@ defmodule TableTime.Discord.Consumer do
 
       {:event_removed, guild_id, event_id} ->
         Event.removed(guild_id, event_id)
+
+      {:event_changed, guild_id, event} ->
+        EventWatch.changed(guild_id, event)
 
       {:interaction, interaction} ->
         Interactions.handle(interaction)
@@ -76,6 +80,10 @@ defmodule TableTime.Discord.Consumer do
   def to_plain({:GUILD_SCHEDULED_EVENT_UPDATE, %{status: @event_cancelled} = event, _}, _lookup),
     do: {:event_removed, event.guild_id, event.id}
 
+  def to_plain({name, event, _}, _lookup)
+      when name in [:GUILD_SCHEDULED_EVENT_CREATE, :GUILD_SCHEDULED_EVENT_UPDATE],
+      do: {:event_changed, event.guild_id, event_fields(event)}
+
   def to_plain({:INTERACTION_CREATE, %{guild_id: nil}, _}, _lookup), do: :ignore
 
   def to_plain({:INTERACTION_CREATE, %{type: type} = interaction, _}, lookup)
@@ -100,6 +108,24 @@ defmodule TableTime.Discord.Consumer do
   end
 
   def to_plain(_event, _lookup), do: :ignore
+
+  # As the REST API has it, for `TableTime.Discord.EventFields.from_gateway/1`.
+  defp event_fields(event) do
+    %{
+      "id" => event.id,
+      "name" => event.name,
+      "description" => event.description,
+      "scheduled_start_time" => iso(event.scheduled_start_time),
+      "scheduled_end_time" => iso(event.scheduled_end_time),
+      "status" => event.status,
+      "entity_type" => event.entity_type,
+      "entity_metadata" =>
+        event.entity_metadata && %{"location" => event.entity_metadata.location}
+    }
+  end
+
+  defp iso(nil), do: nil
+  defp iso(time), do: DateTime.to_iso8601(time)
 
   defp command(name, [%{type: 2} = group]) do
     {path, options} = command(group.name, group.options || [])

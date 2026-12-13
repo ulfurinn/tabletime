@@ -57,6 +57,20 @@ defmodule TableTime.Discord.EventFields do
   def baseline(fields),
     do: Map.take(fields, [:name, :description, :location, :starts_at, :ends_at])
 
+  @doc "A session's baseline, in the same shape; `nil` if it has none."
+  @spec session_baseline(map()) :: map() | nil
+  def session_baseline(%{discord_event_name: nil}), do: nil
+
+  def session_baseline(session) do
+    %{
+      name: session.discord_event_name,
+      description: session.discord_event_description,
+      location: session.discord_event_location,
+      starts_at: session.discord_event_starts_at,
+      ends_at: session.discord_event_ends_at
+    }
+  end
+
   defp time(nil), do: nil
 
   defp time(iso) do

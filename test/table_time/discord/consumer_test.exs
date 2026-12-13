@@ -230,13 +230,46 @@ defmodule TableTime.Discord.ConsumerTest do
 
     assert to_plain({:GUILD_SCHEDULED_EVENT_UPDATE, %{event | status: 4}, nil}) ==
              {:event_removed, 10, 500}
+  end
+
+  test "an event being created or edited, as REST has it" do
+    event = %Guild.ScheduledEvent{
+      id: 500,
+      guild_id: 10,
+      creator_id: 5,
+      name: "Friday games",
+      description: nil,
+      scheduled_start_time: ~U[2026-12-20 17:00:00Z],
+      scheduled_end_time: ~U[2026-12-20 22:00:00Z],
+      status: 1,
+      entity_type: 3,
+      entity_metadata: %Guild.ScheduledEvent.EntityMetadata{location: "Café"}
+    }
+
+    expected = %{
+      "id" => 500,
+      "name" => "Friday games",
+      "description" => nil,
+      "scheduled_start_time" => "2026-12-20T17:00:00Z",
+      "scheduled_end_time" => "2026-12-20T22:00:00Z",
+      "status" => 1,
+      "entity_type" => 3,
+      "entity_metadata" => %{"location" => "Café"}
+    }
+
+    assert to_plain({:GUILD_SCHEDULED_EVENT_CREATE, event, nil}) ==
+             {:event_changed, 10, expected}
 
     # Edited, begun or ended.
-    for status <- [1, 2, 3],
-        do:
-          assert(
-            to_plain({:GUILD_SCHEDULED_EVENT_UPDATE, %{event | status: status}, nil}) == :ignore
-          )
+    for status <- [1, 2, 3] do
+      assert {:event_changed, 10, %{"status" => ^status}} =
+               to_plain({:GUILD_SCHEDULED_EVENT_UPDATE, %{event | status: status}, nil})
+    end
+
+    voice = %{event | entity_type: 2, entity_metadata: nil, scheduled_end_time: nil}
+
+    assert {:event_changed, 10, %{"entity_metadata" => nil, "scheduled_end_time" => nil}} =
+             to_plain({:GUILD_SCHEDULED_EVENT_UPDATE, voice, nil})
   end
 
   test "READY lists the servers" do

@@ -191,16 +191,12 @@ defmodule TableTime.Discord.SessionSync do
 
   defp desired(session, guild, _discord, :upcoming), do: Payloads.event_fields(session, guild)
 
-  defp baseline(%{discord_event_name: nil}, _discord, _mode), do: nil
-
   defp baseline(session, discord, mode) do
-    %{
-      name: session.discord_event_name,
-      description: session.discord_event_description,
-      location: session.discord_event_location,
-      starts_at: if(mode == :begun, do: discord.starts_at, else: session.discord_event_starts_at),
-      ends_at: session.discord_event_ends_at
-    }
+    case {EventFields.session_baseline(session), mode} do
+      {nil, _mode} -> nil
+      {baseline, :begun} -> %{baseline | starts_at: discord.starts_at}
+      {baseline, :upcoming} -> baseline
+    end
   end
 
   defp changes(desired, discord, mode) do
