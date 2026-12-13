@@ -18,8 +18,8 @@ defmodule TableTime.Discord.Handlers.Suggestions do
   def handle(%{focused: {"series", typed}}, context),
     do: Response.choices(series(String.downcase(typed || ""), context))
 
-  def handle(%{focused: {"from", _typed}, options: options}, context),
-    do: Response.choices(nights(options["series"], context))
+  def handle(%{focused: {"from", typed}, options: options}, context),
+    do: Response.choices(nights(options["series"], String.downcase(typed || ""), context))
 
   def handle(_interaction, _context), do: Response.choices([])
 
@@ -67,11 +67,13 @@ defmodule TableTime.Discord.Handlers.Suggestions do
   end
 
   # The dates of the series' upcoming nights, for "from".
-  defp nights(series_id, %{guild: guild} = context) do
+  defp nights(series_id, wanted, %{guild: guild} = context) do
     case SeriesInput.editable(series_id || "", context) do
       {:ok, series} ->
         for date <- SeriesInput.upcoming_dates(series, guild),
-            do: {Calendar.strftime(Date.from_iso8601!(date), "%a %-d %b"), date}
+            label = Calendar.strftime(Date.from_iso8601!(date), "%a %-d %b"),
+            String.contains?(String.downcase(label), wanted) or String.contains?(date, wanted),
+            do: {label, date}
 
       {:refused, _} ->
         []

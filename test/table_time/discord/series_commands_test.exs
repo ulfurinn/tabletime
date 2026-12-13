@@ -286,6 +286,21 @@ defmodule TableTime.Discord.SeriesCommandsTest do
         })
 
       assert choices(unknown) == []
+
+      typed = fn text ->
+        interact(%{
+          autocomplete(ctx.guild, path, {"from", text}, ctx.member)
+          | options: %{"series" => ctx.series.id, "from" => text}
+        })
+        |> choices()
+        |> Enum.map(& &1["value"])
+      end
+
+      [first | _] = dates
+      label = first |> Date.from_iso8601!() |> Calendar.strftime("%-d %b")
+      assert first in typed.(String.upcase(label))
+      assert typed.(first) == [first]
+      assert typed.("zzz") == []
     end
 
     test "only the owner and moderators may", ctx do
