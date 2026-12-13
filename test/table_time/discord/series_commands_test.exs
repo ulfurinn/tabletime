@@ -222,6 +222,22 @@ defmodule TableTime.Discord.SeriesCommandsTest do
       assert titles[second] == "Renamed"
     end
 
+    test "a series with no nights ahead changes from today, in its time zone", ctx do
+      # Between them, these two are on another date than UTC at any hour.
+      for tz <- ["Pacific/Kiritimati", "Etc/GMT+12"] do
+        series = series_fixture(ctx.guild, ctx.owner, %{title: "Quiet", timezone: tz})
+        series = Scheduling.pause_series!(series, tenant: ctx.guild, authorize?: false)
+        ctx = %{ctx | series: series}
+
+        form = edit_command(ctx, %{})
+        today = tz |> DateTime.now!() |> DateTime.to_date()
+
+        assert text(submit_edit(ctx, form, %{filled(form) | "title" => "Still quiet"})) ==
+                 "Changed “Still quiet” from #{Calendar.strftime(today, "%a %-d %b")}.",
+               tz
+      end
+    end
+
     test "a from date that isn't one of its nights is refused", ctx do
       assert text(edit_command(ctx, %{"from" => "1999-01-01"})) == "Pick a date from the list."
     end

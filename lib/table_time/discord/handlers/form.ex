@@ -193,7 +193,11 @@ defmodule TableTime.Discord.Handlers.Form do
       |> Scheduling.list_series_nights!(tenant: guild, authorize?: false)
       |> Enum.find(&(Date.to_iso8601(&1.occurrence_date) == from))
 
-    when_text = if night, do: "<t:#{DateTime.to_unix(night.starts_at)}:D>", else: from
+    when_text =
+      if night,
+        do: "<t:#{DateTime.to_unix(night.starts_at)}:D>",
+        else: Calendar.strftime(Date.from_iso8601!(from), "%a %-d %b")
+
     "Changed “#{Payloads.truncate(series.title, 80)}” from #{when_text}."
   end
 

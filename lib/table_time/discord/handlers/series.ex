@@ -107,11 +107,13 @@ defmodule TableTime.Discord.Handlers.Series do
     dates = SeriesInput.upcoming_dates(series, guild)
 
     cond do
-      picked in [nil, ""] -> {:ok, List.first(dates) || Date.to_iso8601(Date.utc_today())}
+      picked in [nil, ""] -> {:ok, List.first(dates) || today(series.timezone)}
       picked in dates -> {:ok, picked}
       true -> {:refused, "Pick a date from the list."}
     end
   end
+
+  defp today(tz), do: tz |> DateTime.now!() |> DateTime.to_date() |> Date.to_iso8601()
 
   # What the form starts with.
   defp current(series) do
