@@ -28,6 +28,48 @@ defmodule TableTime.Discord.PollPayloads do
     }
   end
 
+  # Discord allows 100 users in `allowed_mentions`, and a message 2000
+  # characters; a mention is at most 24 of them.
+  @max_mentions 80
+
+  @doc """
+  The announcement of a decided poll: the day, a link to the session and
+  a mention of each of `users` (those going, and the host if someone else
+  decided). Only they can be pinged. `left_out_count` voters for the day
+  didn't fit. Needs `poll`'s `decided_option` with its `:starts_at`.
+  """
+  @spec decision(map(), map(), [map()], non_neg_integer(), map()) :: map()
+  def decision(poll, session, users, left_out_count, guild) do
+    ids = users |> Enum.map(& &1.discord_id) |> Enum.uniq() |> Enum.take(@max_mentions)
+
+    head = [
+      "Decided: <t:#{DateTime.to_unix(poll.decided_option.starts_at)}:F>",
+      "[#{Payloads.in_link(session.title)}](<#{Payloads.url(session, guild)}>)"
+    ]
+
+    tail =
+      if left_out_count > 0, do: ["#{left_out_count} more voted for it, but it's full."], else: []
+
+    # Drop mentions from the end until the message fits, so that no line is
+    # cut and `allowed_mentions` lists just the users it mentions.
+    ids = fit(ids, head, tail)
+
+    mentions = if ids == [], do: [], else: [Enum.map_join(ids, " ", &"<@#{&1}>")]
+
+    %{
+      content: Enum.join(head ++ mentions ++ tail, "\n"),
+      allowed_mentions: %{users: Enum.map(ids, &to_string/1)}
+    }
+  end
+
+  defp fit(ids, head, tail) do
+    mentions = if ids == [], do: [], else: [Enum.map_join(ids, " ", &"<@#{&1}>")]
+
+    if ids == [] or Payloads.fits?(Enum.join(head ++ mentions ++ tail, "\n"), 2000),
+      do: ids,
+      else: ids |> Enum.drop(-1) |> fit(head, tail)
+  end
+
   # Discord shows these in each reader's own time zone.
   defp lines(%{status: :open} = poll, session) do
     [

@@ -205,6 +205,11 @@ defmodule TableTime.Scheduling.DatePoll do
       accept [:discord_message_id, :discord_channel_id]
     end
 
+    update :mark_announced do
+      description "Records that the decision has been announced on Discord."
+      change set_attribute(:announced?, true)
+    end
+
     update :mark_synced do
       description "Records that Discord shows the poll as it was at `version`."
       argument :version, :integer, allow_nil?: false
@@ -233,6 +238,7 @@ defmodule TableTime.Scheduling.DatePoll do
              :request_sync,
              :sync_to_discord,
              :record_discord_ids,
+             :mark_announced,
              :mark_synced
            ]) do
       forbid_if always()
