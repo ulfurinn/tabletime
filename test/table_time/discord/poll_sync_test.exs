@@ -8,6 +8,7 @@ defmodule TableTime.Discord.PollSyncTest do
   alias TableTime.Discord.SessionSync
   alias TableTime.Scheduling
   alias TableTime.Scheduling.DatePoll
+  alias TableTime.Scheduling.Session
   alias TableTime.TimeTravel
 
   setup do
@@ -464,14 +465,15 @@ defmodule TableTime.Discord.PollSyncTest do
     end
 
     test "a late decision posts no separate late-change announcement", ctx do
-      session =
-        session_fixture(ctx.guild, ctx.host, %{
-          venue_id: ctx.venue.id,
-          starts_at_local: local_in(7, 0),
-          ends_at_local: local_in(7, 3)
-        })
+      # The days are 41 to 65 hours away, whatever the time now: in the window,
+      # and with time to vote.
+      guild =
+        Scheduling.update_guild_settings!(ctx.guild, %{late_change_window_hours: 72},
+          authorize?: false
+        )
 
-      synced(ctx, date_poll_fixture(ctx.guild, ctx.host, session, days([1, 2])))
+      session = session_fixture(ctx.guild, ctx.host, %{venue_id: ctx.venue.id})
+      synced(ctx, date_poll_fixture(ctx.guild, ctx.host, session, days([2, 3])))
       poll = poll(ctx, session)
       [first | _] = poll.options
 
@@ -479,6 +481,10 @@ defmodule TableTime.Discord.PollSyncTest do
         actor: ctx.host,
         tenant: ctx.guild
       )
+
+      # The decision moved the session into the late-change window.
+      session = Ash.get!(Session, session.id, tenant: ctx.guild, authorize?: false)
+      assert Scheduling.within_late_window?(session.starts_at, guild)
 
       assert :ok = SessionSync.run(session.id, ctx.guild.id)
       assert :ok = run(ctx, poll)
