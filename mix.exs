@@ -58,6 +58,7 @@ defmodule TableTime.MixProject do
       {:ash, "~> 3.0"},
       {:ulfstack, [github: "ulfurinn/ulfstack", override: true, only: [:dev], runtime: false]},
       {:igniter, "~> 0.6", only: [:dev, :test]},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:phoenix, "~> 1.8.17"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},
