@@ -16,12 +16,11 @@ defmodule TableTime.Discord.SessionSync do
   server is set up again.
   """
 
-  require Logger
-
   alias TableTime.Discord.Announcement
   alias TableTime.Discord.API
   alias TableTime.Discord.Error
   alias TableTime.Discord.Event
+  alias TableTime.Discord.MessageSync
   alias TableTime.Discord.Payloads
   alias TableTime.Scheduling
   alias TableTime.Scheduling.{Session, Venue}
@@ -160,61 +159,11 @@ defmodule TableTime.Discord.SessionSync do
 
   ## The message
 
-  defp sync_message(%{status: :scheduled, discord_message_id: nil} = session, guild) do
-    message =
-      session
-      |> Payloads.message(guild)
-      |> Map.merge(%{nonce: nonce(session), enforce_nonce: true})
-
-    case API.create_message(guild.booking_channel_id, message) do
-      {:ok, %{"id" => id}} ->
-        {:ok,
-         record(session, guild, %{
-           discord_message_id: String.to_integer(id),
-           discord_channel_id: guild.booking_channel_id
-         })}
-
-      {:error, error} ->
-        refused(error, session, guild)
-    end
-  end
-
-  # Never posted, and no longer worth it.
-  defp sync_message(%{discord_message_id: nil} = session, _guild), do: {:ok, session}
-
   defp sync_message(session, guild) do
-    message = Payloads.message(session, guild)
-
-    case API.update_message(session.discord_channel_id, session.discord_message_id, message) do
-      {:ok, _} ->
-        {:ok, session}
-
-      {:error, %Error{kind: :gone}} ->
-        session |> forget_message(guild) |> sync_message(guild)
-
-      # The bot lost the channel, and the server was set up with another.
-      {:error, %Error{kind: :permanent} = error}
-      when session.discord_channel_id != guild.booking_channel_id ->
-        with {:ok, session} <- refused(error, session, guild),
-             do: session |> forget_message(guild) |> sync_message(guild)
-
-      {:error, error} ->
-        refused(error, session, guild)
-    end
-  end
-
-  defp forget_message(session, guild),
-    do: record(session, guild, %{discord_message_id: nil, discord_channel_id: nil})
-
-  # Discord drops a message whose nonce it has seen in the last few minutes,
-  # so a retry after a lost response doesn't post it twice. The synced version
-  # only moves once a sync has succeeded.
-  defp nonce(session, content \\ nil) do
-    key = {session.id, session.discord_synced_version, content}
-
-    :crypto.hash(:sha256, :erlang.term_to_binary(key))
-    |> binary_part(0, 15)
-    |> Base.url_encode64()
+    MessageSync.sync(session, guild, Payloads.message(session, guild),
+      label: "session",
+      post?: session.status == :scheduled
+    )
   end
 
   ## Late changes
@@ -289,7 +238,8 @@ defmodule TableTime.Discord.SessionSync do
 
   defp post_all(messages, channel_id, session) do
     Enum.reduce_while(messages, :ok, fn message, :ok ->
-      message = Map.merge(message, %{nonce: nonce(session, message), enforce_nonce: true})
+      message =
+        Map.merge(message, %{nonce: MessageSync.nonce(session, message), enforce_nonce: true})
 
       case API.create_message(channel_id, message) do
         {:ok, _} -> {:cont, :ok}
@@ -353,22 +303,10 @@ defmodule TableTime.Discord.SessionSync do
 
   ## Results
 
-  defp refused(%Error{kind: :retry} = error, _session, _guild), do: {:error, error}
-
-  defp refused(error, session, guild) do
-    Logger.warning(
-      "Discord refused to sync session #{session.id} of guild #{guild.id}: " <>
-        Exception.message(error)
-    )
-
-    {:ok, session}
-  end
+  defp refused(error, session, guild), do: MessageSync.refused(error, session, guild, "session")
 
   defp record(session, guild, ids), do: update!(session, guild, :record_discord_ids, ids)
 
-  defp update!(%Session{} = session, guild, action, params) do
-    session
-    |> Ash.Changeset.for_update(action, params, tenant: guild, authorize?: false)
-    |> Ash.update!()
-  end
+  defp update!(%Session{} = session, guild, action, params),
+    do: MessageSync.update!(session, guild, action, params)
 end
