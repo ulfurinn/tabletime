@@ -6,6 +6,6 @@
   "devDependencies": {
     "esbuild": "^0.28.2",
     "esbuild-sass-plugin": "^3.7.0",
-    "sass": "^1.108.2"
+    "sass": "^2.0.0"
   }
 }
