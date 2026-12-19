@@ -60,6 +60,12 @@ defmodule TableTime.MixProject do
       {:igniter, "~> 0.6", only: [:dev, :test]},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:ex_dna, "~> 1.6", only: [:dev, :test], runtime: false},
+      # Not on Hex, and without releases.
+      {:llamex,
+       github: "dmitriid/llamex",
+       ref: "1953a8d0a375c982848390cd000ae2a184e0e686",
+       only: [:dev, :test],
+       runtime: false},
       {:phoenix, "~> 1.8.17"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},

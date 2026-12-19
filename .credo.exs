@@ -36,7 +36,7 @@
       #
       # Load and configure plugins here:
       #
-      plugins: [],
+      plugins: [{Llamex, []}],
       #
       # If you create your own checks, you must specify the source files for
       # them here, so they can be loaded by Credo before running the analysis.
@@ -167,6 +167,13 @@
           {Credo.Check.Warning.WrongTestFilename, []}
         ],
         disabled: [
+          # Llamex checks that go against how this app uses Ash. Interfaces are
+          # named after their resource (`create_venue` for `:create`), and the
+          # Discord sync and changes query and write as the system.
+          {Llamex.Check.ConsistentInterfaces, []},
+          {Llamex.Check.NoAdHocAshQueries, []},
+          {Llamex.Check.NoAuthorizeBypass, []},
+
           #
           # Checks scheduled for next check update (opt-in for now)
           {Credo.Check.Refactor.UtcNowTruncate, []},
