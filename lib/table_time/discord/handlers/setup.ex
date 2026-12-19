@@ -34,6 +34,8 @@ defmodule TableTime.Discord.Handlers.Setup do
   defp matching(typed) do
     typed = normalize(typed)
 
+    # A fixed list of names, not database records.
+    # credo:disable-for-lines:3 Llamex.Check.NoDBWorkInMemory
     TimeZones.all()
     |> Enum.filter(&String.contains?(normalize(&1), typed))
     |> Enum.sort_by(&{not String.starts_with?(city(&1), typed), &1})

@@ -124,13 +124,16 @@ defmodule TableTime.Scheduling.Series.Propagation do
           for {session, params} <- keep,
               {starts, ends} = utc(params),
               moves?(session, starts, ends, params.venue_id),
-              late?(Enum.min([session.starts_at, starts], DateTime), guild),
+              Scheduling.within_late_window?(
+                Enum.min([session.starts_at, starts], DateTime),
+                guild
+              ),
               do: session
 
         cancelled =
           for session <- drop,
               not empty?(session, changeset.data.default_host_id),
-              late?(session.starts_at, guild),
+              Scheduling.within_late_window?(session.starts_at, guild),
               do: session
 
         Enum.sort_by(moved ++ cancelled, & &1.starts_at, DateTime)
@@ -139,8 +142,6 @@ defmodule TableTime.Scheduling.Series.Propagation do
         []
     end
   end
-
-  defp late?(starts_at, guild), do: Scheduling.within_late_window?(starts_at, guild)
 
   defp moves?(session, starts, ends, venue_id) do
     starts != session.starts_at or ends != session.ends_at or venue_id != session.venue_id

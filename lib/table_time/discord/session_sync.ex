@@ -241,8 +241,9 @@ defmodule TableTime.Discord.SessionSync do
       desired.description != discord.description && %{description: desired.description},
       desired.location != discord.location &&
         %{entity_metadata: %{location: desired.location}},
-      (times? and mode == :upcoming) && %{scheduled_start_time: iso(desired.starts_at)},
-      times? && %{scheduled_end_time: iso(desired.ends_at)}
+      (times? and mode == :upcoming) &&
+        %{scheduled_start_time: DateTime.to_iso8601(desired.starts_at)},
+      times? && %{scheduled_end_time: DateTime.to_iso8601(desired.ends_at)}
     ]
     |> Enum.filter(& &1)
     |> Enum.reduce(%{}, &Map.merge(&2, &1))
@@ -254,11 +255,9 @@ defmodule TableTime.Discord.SessionSync do
       entity_type: @external,
       channel_id: nil,
       entity_metadata: %{location: desired.location},
-      scheduled_end_time: iso(desired.ends_at)
+      scheduled_end_time: DateTime.to_iso8601(desired.ends_at)
     }
   end
-
-  defp iso(time), do: DateTime.to_iso8601(time)
 
   defp event_failed(error, session, guild, :upcoming) do
     if Event.gone?(error) do

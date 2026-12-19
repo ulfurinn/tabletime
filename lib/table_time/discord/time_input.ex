@@ -112,6 +112,8 @@ defmodule TableTime.Discord.TimeInput do
 
   @doc "A date, in a form that reads back."
   @spec format_date(Date.t()) :: String.t()
+  # `parse_date/3`'s counterpart, so it belongs here however short it is.
+  # credo:disable-for-next-line Llamex.Check.NoOneLiners
   def format_date(date), do: Date.to_iso8601(date)
 
   @doc "A start, in a form that reads back."
