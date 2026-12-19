@@ -139,8 +139,7 @@ defmodule TableTimeWeb.SeriesLive.Form do
 
       <p :if={@venues == []} id="no-venues">
         This server has no venues yet.
-        <.link navigate={~p"/g/#{@current_guild.id}/venues"}>Add one</.link>
-        first.
+        <.link navigate={~p"/g/#{@current_guild.id}/venues"}>Add one</.link> first.
       </p>
 
       <.form for={@form} id="series-form" phx-change="validate" phx-submit="save">

@@ -107,8 +107,7 @@ defmodule TableTimeWeb.SessionLive.PollForm do
 
       <p :if={@live_action == :new and @venues == []} id="no-venues">
         This server has no venues yet.
-        <.link navigate={~p"/g/#{@current_guild.id}/venues"}>Add one</.link>
-        first.
+        <.link navigate={~p"/g/#{@current_guild.id}/venues"}>Add one</.link> first.
       </p>
 
       <.form for={@form} id="poll-form" phx-change="validate" phx-submit="save">
