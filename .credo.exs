@@ -167,11 +167,15 @@
           {Credo.Check.Warning.WrongTestFilename, []}
         ],
         disabled: [
-          # Llamex checks that go against how this app uses Ash. Interfaces are
-          # named after their resource (`create_venue` for `:create`), and the
-          # Discord sync and changes query and write as the system.
+          # Llamex checks left off.
+          # Interfaces are named after their resource (`create_venue` for
+          # `:create`), as several resources share a domain.
           {Llamex.Check.ConsistentInterfaces, []},
+          # Right that callers should go through the domain, but too broad: it
+          # also reports `load:` and `sort:` on domain calls, queries inside the
+          # domain itself, and typespecs.
           {Llamex.Check.NoAdHocAshQueries, []},
+          # The Discord sync and changes act as the system, without an actor.
           {Llamex.Check.NoAuthorizeBypass, []},
 
           #
