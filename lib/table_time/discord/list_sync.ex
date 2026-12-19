@@ -10,7 +10,6 @@ defmodule TableTime.Discord.ListSync do
   alias TableTime.Discord.MessageSync
   alias TableTime.Discord.PromptPayloads
   alias TableTime.Scheduling
-  alias TableTime.Scheduling.PromptList
 
   @label "event list"
 
@@ -20,7 +19,7 @@ defmodule TableTime.Discord.ListSync do
 
     with true <- guild.active? and guild.booking_channel_id != nil,
          {:ok, list} <-
-           Ash.get(PromptList, list_id,
+           Scheduling.get_prompt_list(list_id,
              tenant: guild,
              authorize?: false,
              load: [prompts: :session]

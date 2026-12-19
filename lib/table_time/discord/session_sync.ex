@@ -159,10 +159,7 @@ defmodule TableTime.Discord.SessionSync do
   defp take_pulled([], session, _guild), do: session
 
   defp take_pulled([params | fallbacks], session, guild) do
-    session
-    |> Ash.Changeset.for_update(:pull_from_discord, params, tenant: guild, authorize?: false)
-    |> Ash.update()
-    |> case do
+    case Scheduling.pull_session_from_discord(session, params, tenant: guild, authorize?: false) do
       {:ok, _} ->
         {:ok, session} = load(session.id, guild)
         session

@@ -83,6 +83,13 @@ defmodule TableTime.Scheduling.PromptList do
       pagination keyset?: true, required?: false
     end
 
+    read :open do
+      description "The list that events found by catching up can join, if one is open."
+      get? true
+      filter expr(status == :open)
+      prepare build(limit: 1)
+    end
+
     create :create do
       change run_oban_trigger(:sync_discord)
     end

@@ -8,11 +8,8 @@ defmodule TableTime.Discord.Event do
   by itself or by hand, and its session goes on.
   """
 
-  require Ash.Query
-
   alias TableTime.Discord.Error
   alias TableTime.Scheduling
-  alias TableTime.Scheduling.EventPrompt
   alias TableTime.Scheduling.Session
 
   # https://discord.com/developers/docs/topics/opcodes-and-status-codes
@@ -40,7 +37,11 @@ defmodule TableTime.Discord.Event do
   @spec removed(integer(), integer()) :: :ok
   def removed(guild_discord_id, event_id) do
     with {:ok, guild} <- Scheduling.get_guild_by_discord_id(guild_discord_id, authorize?: false) do
-      with %Session{} = session <- scheduled(guild, event_id),
+      with %Session{} = session <-
+             Scheduling.get_scheduled_session_for_event!(event_id,
+               tenant: guild,
+               authorize?: false
+             ),
            do: unless(begun?(session), do: cancel_session(session, guild))
 
       close_prompt(guild, event_id)
@@ -50,17 +51,11 @@ defmodule TableTime.Discord.Event do
   end
 
   defp close_prompt(guild, event_id) do
-    EventPrompt
-    |> Ash.Query.filter(discord_event_id == ^event_id and status in [:waiting, :open, :adopting])
-    |> Ash.read_one!(tenant: guild, authorize?: false)
-    |> case do
-      nil ->
-        :ok
+    opts = [tenant: guild, authorize?: false]
 
-      prompt ->
-        prompt
-        |> Ash.Changeset.for_update(:close, %{}, tenant: guild, authorize?: false)
-        |> Ash.update!()
+    case Scheduling.get_pending_prompt_for_event!(event_id, opts) do
+      nil -> :ok
+      prompt -> Scheduling.close_event_prompt!(prompt, opts)
     end
   end
 
@@ -80,19 +75,6 @@ defmodule TableTime.Discord.Event do
   @doc "Drops the link to an event that's over or gone."
   @spec forget(Session.t(), map()) :: Session.t()
   def forget(session, guild) do
-    session
-    |> Ash.Changeset.for_update(
-      :forget_event,
-      %{},
-      tenant: guild,
-      authorize?: false
-    )
-    |> Ash.update!()
-  end
-
-  defp scheduled(guild, event_id) do
-    Session
-    |> Ash.Query.filter(discord_event_id == ^event_id and status == :scheduled)
-    |> Ash.read_one!(tenant: guild, authorize?: false)
+    Scheduling.forget_session_event!(session, tenant: guild, authorize?: false)
   end
 end

@@ -124,6 +124,13 @@ defmodule TableTime.Scheduling.EventPrompt do
       pagination keyset?: true, required?: false
     end
 
+    read :pending_for_event do
+      description "The prompt about this Discord event, unless it's done with."
+      argument :discord_event_id, :integer, allow_nil?: false
+      get? true
+      filter expr(discord_event_id == ^arg(:discord_event_id) and status not in ^@final)
+    end
+
     create :sighted do
       description """
       Records an event the bot has heard of, unless it's known already: then

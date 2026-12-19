@@ -8,8 +8,6 @@ defmodule TableTime.Discord.PromptSync do
   read, and logs a refusal from Discord rather than retrying it.
   """
 
-  require Ash.Query
-
   alias TableTime.Discord.API
   alias TableTime.Discord.Error
   alias TableTime.Discord.Event
@@ -18,8 +16,6 @@ defmodule TableTime.Discord.PromptSync do
   alias TableTime.Discord.PromptPayloads
   alias TableTime.Scheduling
   alias TableTime.Scheduling.EventPrompt
-  alias TableTime.Scheduling.PromptList
-  alias TableTime.Scheduling.Session
 
   @label "event prompt"
 
@@ -28,7 +24,7 @@ defmodule TableTime.Discord.PromptSync do
     guild = Scheduling.get_guild!(guild_id, authorize?: false)
 
     with true <- guild.active? and guild.booking_channel_id != nil,
-         {:ok, prompt} <- Ash.get(EventPrompt, prompt_id, tenant: guild, authorize?: false),
+         {:ok, prompt} <- Scheduling.get_event_prompt(prompt_id, tenant: guild, authorize?: false),
          true <- prompt.sync_version > prompt.discord_synced_version do
       version = prompt.sync_version
 
@@ -55,7 +51,7 @@ defmodule TableTime.Discord.PromptSync do
         prompt = snapshot(prompt, guild, fields)
 
         cond do
-          session?(guild, fields.id) ->
+          Scheduling.get_session_for_event!(fields.id, tenant: guild, authorize?: false) ->
             prompt |> update!(guild, :close) |> sync(guild)
 
           EventPrompt.eligible?(fields, DateTime.utc_now()) ->
@@ -86,9 +82,11 @@ defmodule TableTime.Discord.PromptSync do
   defp hide(prompt, guild), do: list_changed(prompt, guild)
 
   defp list_changed(prompt, guild) do
-    PromptList
-    |> Ash.get!(prompt.list_id, tenant: guild, authorize?: false)
-    |> MessageSync.update!(guild, :request_sync, %{})
+    opts = [tenant: guild, authorize?: false]
+
+    prompt.list_id
+    |> Scheduling.get_prompt_list!(opts)
+    |> Scheduling.request_prompt_list_sync!(opts)
 
     {:ok, prompt}
   end
@@ -106,12 +104,6 @@ defmodule TableTime.Discord.PromptSync do
   defp to(%{status: :open} = prompt, _guild, :open), do: prompt
   defp to(%{status: :waiting} = prompt, _guild, :wait), do: prompt
   defp to(prompt, guild, action), do: update!(prompt, guild, action)
-
-  defp session?(guild, event_id) do
-    Session
-    |> Ash.Query.filter(discord_event_id == ^event_id)
-    |> Ash.exists?(tenant: guild, authorize?: false)
-  end
 
   defp update!(prompt, guild, action, params \\ %{}),
     do: MessageSync.update!(prompt, guild, action, params)

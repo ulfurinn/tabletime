@@ -5,9 +5,9 @@ defmodule TableTime.Discord.CatchUp do
   prompts are refreshed or closed, and events made by hand that nobody has
   been asked about are asked about.
 
-  Many at once (more than #{3}) go into one list (`PromptList`) rather than a
-  message each; once a list is open, later ones join it. A few become single
-  prompts, as if just created.
+  Many at once (more than #{3}) go into one list
+  (`TableTime.Scheduling.PromptList`) rather than a message each; once a list
+  is open, later ones join it. A few become single prompts, as if just created.
   """
 
   require Ash.Query
@@ -16,10 +16,8 @@ defmodule TableTime.Discord.CatchUp do
   alias TableTime.Discord.Error
   alias TableTime.Discord.EventFields
   alias TableTime.Discord.EventWatch
-  alias TableTime.Discord.MessageSync
   alias TableTime.Scheduling
   alias TableTime.Scheduling.EventPrompt
-  alias TableTime.Scheduling.PromptList
   alias TableTime.Scheduling.Session
 
   @singles_max 3
@@ -42,23 +40,27 @@ defmodule TableTime.Discord.CatchUp do
   defp catch_up(guild, events) do
     ids = Enum.map(events, & &1.id)
     sessions = Map.new(read(Session, guild, ids), &{&1.discord_event_id, &1})
-    prompts = guild |> all_prompts() |> Map.new(&{&1.discord_event_id, &1})
+
+    prompts =
+      [tenant: guild, authorize?: false]
+      |> Scheduling.list_event_prompts!()
+      |> Map.new(&{&1.discord_event_id, &1})
 
     for event <- events,
         session = sessions[event.id],
         session.status == :scheduled,
         EventFields.session_baseline(session) != EventFields.baseline(event),
-        do: request_sync(session, guild)
+        do: Scheduling.request_session_sync!(session, tenant: guild, authorize?: false)
 
     for event <- events,
         prompt = prompts[event.id],
         not EventPrompt.final?(prompt),
-        do: request_sync(prompt, guild)
+        do: Scheduling.request_event_prompt_sync!(prompt, tenant: guild, authorize?: false)
 
     for {event_id, prompt} <- prompts,
         prompt.status in [:waiting, :open, :adopting],
         event_id not in ids,
-        do: MessageSync.update!(prompt, guild, :close, %{})
+        do: Scheduling.close_event_prompt!(prompt, tenant: guild, authorize?: false)
 
     now = DateTime.utc_now()
 
@@ -73,12 +75,14 @@ defmodule TableTime.Discord.CatchUp do
   defp ask([], _guild), do: :ok
 
   defp ask(events, guild) do
-    case open_list(guild) do
+    case Scheduling.get_open_prompt_list!(tenant: guild, authorize?: false) do
       nil when length(events) <= @singles_max ->
         Enum.each(events, &EventWatch.changed(guild.discord_id, %{"id" => &1.id}))
 
       nil ->
-        guild |> new_list() |> add(events, guild)
+        [tenant: guild, authorize?: false]
+        |> Scheduling.create_prompt_list!()
+        |> add(events, guild)
 
       list ->
         add(list, events, guild)
@@ -87,9 +91,7 @@ defmodule TableTime.Discord.CatchUp do
 
   defp add(list, events, guild) do
     for event <- events do
-      EventPrompt
-      |> Ash.Changeset.for_create(
-        :listed,
+      Scheduling.record_listed_event!(
         %{
           discord_event_id: event.id,
           list_id: list.id,
@@ -102,23 +104,9 @@ defmodule TableTime.Discord.CatchUp do
         tenant: guild,
         authorize?: false
       )
-      |> Ash.create!()
     end
 
-    request_sync(list, guild)
-  end
-
-  defp new_list(guild) do
-    PromptList
-    |> Ash.Changeset.for_create(:create, %{}, tenant: guild, authorize?: false)
-    |> Ash.create!()
-  end
-
-  defp open_list(guild) do
-    PromptList
-    |> Ash.Query.filter(status == :open)
-    |> Ash.Query.limit(1)
-    |> Ash.read_one!(tenant: guild, authorize?: false)
+    Scheduling.request_prompt_list_sync!(list, tenant: guild, authorize?: false)
   end
 
   defp read(Session, guild, ids) do
@@ -126,8 +114,4 @@ defmodule TableTime.Discord.CatchUp do
     |> Ash.Query.filter(discord_event_id in ^ids)
     |> Ash.read!(tenant: guild, authorize?: false)
   end
-
-  defp all_prompts(guild), do: Ash.read!(EventPrompt, tenant: guild, authorize?: false)
-
-  defp request_sync(record, guild), do: MessageSync.update!(record, guild, :request_sync, %{})
 end

@@ -10,19 +10,19 @@ defmodule TableTime.Discord.EventWatch do
   `TableTime.Scheduling.EventPrompt`.
   """
 
-  require Ash.Query
-
   alias TableTime.Discord.EventFields
   alias TableTime.Scheduling
   alias TableTime.Scheduling.EventPrompt
-  alias TableTime.Scheduling.Session
 
   @spec changed(integer(), map()) :: :ok
   def changed(guild_discord_id, event) do
     with {:ok, guild} <- Scheduling.get_guild_by_discord_id(guild_discord_id, authorize?: false) do
       fields = EventFields.from_gateway(event)
 
-      case session(guild, fields.id) do
+      case Scheduling.get_scheduled_session_for_event!(fields.id,
+             tenant: guild,
+             authorize?: false
+           ) do
         nil -> sighted(guild, fields.id)
         session -> session_changed(session, guild, fields)
       end
@@ -33,9 +33,7 @@ defmodule TableTime.Discord.EventWatch do
 
   defp session_changed(session, guild, fields) do
     if EventFields.session_baseline(session) != EventFields.baseline(fields) do
-      session
-      |> Ash.Changeset.for_update(:request_sync, %{}, tenant: guild, authorize?: false)
-      |> Ash.update!()
+      Scheduling.request_session_sync!(session, tenant: guild, authorize?: false)
     end
 
     :ok
@@ -44,26 +42,11 @@ defmodule TableTime.Discord.EventWatch do
   # Not a session's: perhaps one to ask about. The prompt's sync reads the
   # event and decides.
   defp sighted(guild, event_id) do
-    prompt =
-      EventPrompt
-      |> Ash.Changeset.for_create(:sighted, %{discord_event_id: event_id},
-        tenant: guild,
-        authorize?: false
-      )
-      |> Ash.create!()
+    opts = [tenant: guild, authorize?: false]
+    prompt = Scheduling.record_sighted_event!(event_id, opts)
 
-    unless EventPrompt.final?(prompt) do
-      prompt
-      |> Ash.Changeset.for_update(:request_sync, %{}, tenant: guild, authorize?: false)
-      |> Ash.update!()
-    end
+    unless EventPrompt.final?(prompt), do: Scheduling.request_event_prompt_sync!(prompt, opts)
 
     :ok
-  end
-
-  defp session(guild, event_id) do
-    Session
-    |> Ash.Query.filter(discord_event_id == ^event_id and status == :scheduled)
-    |> Ash.read_one!(tenant: guild, authorize?: false)
   end
 end

@@ -72,6 +72,17 @@ defmodule TableTime.Scheduling do
       define :book_undecided, action: :create_undecided
       define :update_session, action: :update
       define :get_session, action: :read, get_by: [:id]
+
+      define :get_session_for_event,
+        action: :read,
+        get_by: [:discord_event_id],
+        not_found_error?: false
+
+      define :get_scheduled_session_for_event,
+        action: :scheduled_for_event,
+        args: [:discord_event_id],
+        not_found_error?: false
+
       define :list_sessions, action: :read
       define :list_upcoming_sessions, action: :upcoming
       define :list_series_nights, action: :upcoming_in_series, args: [:series_id]
@@ -80,6 +91,11 @@ defmodule TableTime.Scheduling do
       define :cancel_session, action: :cancel
       define :claim_host, action: :claim_host
       define :complete_session, action: :complete
+      define :adopt_event, action: :adopt
+      define :pull_session_from_discord, action: :pull_from_discord
+      define :forget_session_event, action: :forget_event
+      define :request_session_sync, action: :request_sync
+      define :mark_session_nudged, action: :mark_nudged
     end
 
     resource TableTime.Scheduling.Participant do
@@ -103,8 +119,30 @@ defmodule TableTime.Scheduling do
 
     resource TableTime.Scheduling.DatePollOption
 
-    resource TableTime.Scheduling.EventPrompt
-    resource TableTime.Scheduling.PromptList
+    resource TableTime.Scheduling.EventPrompt do
+      define :record_sighted_event, action: :sighted, args: [:discord_event_id]
+      define :record_listed_event, action: :listed
+      define :get_event_prompt, action: :read, get_by: [:id]
+
+      define :get_pending_prompt_for_event,
+        action: :pending_for_event,
+        args: [:discord_event_id],
+        not_found_error?: false
+
+      define :list_event_prompts, action: :read
+      define :request_event_prompt_sync, action: :request_sync
+      define :request_event_adoption, action: :request_adoption
+      define :dismiss_event_prompt, action: :dismiss
+      define :close_event_prompt, action: :close
+    end
+
+    resource TableTime.Scheduling.PromptList do
+      define :create_prompt_list, action: :create
+      define :get_prompt_list, action: :read, get_by: [:id]
+      define :get_open_prompt_list, action: :open, not_found_error?: false
+      define :request_prompt_list_sync, action: :request_sync
+      define :dismiss_prompt_list, action: :dismiss_all
+    end
 
     resource TableTime.Scheduling.DatePollVote do
       define :toggle_day_vote, action: :toggle, args: [:option_id]

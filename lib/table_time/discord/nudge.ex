@@ -63,10 +63,7 @@ defmodule TableTime.Discord.Nudge do
   end
 
   defp mark_nudged(session, guild) do
-    session
-    |> Ash.Changeset.for_update(:mark_nudged, %{}, tenant: guild, authorize?: false)
-    |> Ash.update!()
-
+    Scheduling.mark_session_nudged!(session, tenant: guild, authorize?: false)
     :ok
   end
 end

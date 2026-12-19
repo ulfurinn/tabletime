@@ -14,7 +14,6 @@ defmodule TableTime.Discord.Adoption do
   the prompt is only marked as done.
   """
 
-  require Ash.Query
   require Logger
 
   alias TableTime.Discord.API
@@ -34,7 +33,11 @@ defmodule TableTime.Discord.Adoption do
 
     with true <- guild.active?,
          {:ok, %{status: :adopting} = prompt} <-
-           Ash.get(EventPrompt, prompt_id, tenant: guild, authorize?: false, load: [:pressed_by]) do
+           Scheduling.get_event_prompt(prompt_id,
+             tenant: guild,
+             authorize?: false,
+             load: [:pressed_by]
+           ) do
       adopt(prompt, guild)
     else
       _ -> :ok
@@ -125,11 +128,7 @@ defmodule TableTime.Discord.Adoption do
     }
 
     Ash.transact([Session, EventPrompt], fn ->
-      session =
-        Session
-        |> Ash.Changeset.for_create(:adopt, params, tenant: guild, authorize?: false)
-        |> Ash.create!()
-
+      session = Scheduling.adopt_event!(params, tenant: guild, authorize?: false)
       update!(prompt, guild, :mark_adopted, %{session_id: session.id})
       session
     end)
@@ -174,9 +173,7 @@ defmodule TableTime.Discord.Adoption do
   end
 
   defp session(guild, event_id) do
-    Session
-    |> Ash.Query.filter(discord_event_id == ^event_id)
-    |> Ash.read_one!(tenant: guild, authorize?: false)
+    Scheduling.get_session_for_event!(event_id, tenant: guild, authorize?: false)
   end
 
   defp update!(prompt, guild, action, params \\ %{}),

@@ -175,6 +175,13 @@ defmodule TableTime.Scheduling.Session do
       end
     end
 
+    read :scheduled_for_event do
+      description "The scheduled session with this Discord event, if it's a session's."
+      argument :discord_event_id, :integer, allow_nil?: false
+      get? true
+      filter expr(discord_event_id == ^arg(:discord_event_id) and status == :scheduled)
+    end
+
     read :upcoming do
       description "Scheduled sessions that haven't ended yet, soonest first."
       filter expr(status == :scheduled and ends_at > now())
