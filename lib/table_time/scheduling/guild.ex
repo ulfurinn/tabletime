@@ -12,6 +12,9 @@ defmodule TableTime.Scheduling.Guild do
     notifiers: [Ash.Notifier.PubSub],
     extensions: [AshOban]
 
+  alias TableTime.Discord.CatchUp
+  alias TableTime.Discord.JobResult
+
   postgres do
     table "guilds"
     repo TableTime.Repo
@@ -48,8 +51,8 @@ defmodule TableTime.Scheduling.Guild do
 
       run fn input, _context ->
         input.arguments.primary_key["id"]
-        |> TableTime.Discord.CatchUp.run()
-        |> TableTime.Discord.JobResult.to_action()
+        |> CatchUp.run()
+        |> JobResult.to_action()
       end
     end
 

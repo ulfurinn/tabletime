@@ -3,6 +3,7 @@ defmodule TableTime.Scheduling.ParticipationTest do
 
   import TableTime.Fixtures
 
+  alias TableTime.Discord.ErrorText
   alias TableTime.Scheduling
 
   setup do
@@ -84,7 +85,7 @@ defmodule TableTime.Scheduling.ParticipationTest do
       assert {:error, %Ash.Error.Invalid{} = error} =
                join(ctx, session, member_fixture(ctx.guild))
 
-      assert TableTime.Discord.ErrorText.from(error) == "Session has no day yet."
+      assert ErrorText.from(error) == "Session has no day yet."
     end
 
     test "is refused for a session that's off or over, even to someone going", ctx do

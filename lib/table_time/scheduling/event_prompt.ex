@@ -25,7 +25,10 @@ defmodule TableTime.Scheduling.EventPrompt do
 
   require Logger
 
+  alias TableTime.Discord.Adoption
   alias TableTime.Discord.EventFields
+  alias TableTime.Discord.JobResult
+  alias TableTime.Discord.PromptSync
   alias TableTime.Scheduling.Changes
 
   # https://discord.com/developers/docs/resources/guild-scheduled-event
@@ -167,8 +170,8 @@ defmodule TableTime.Scheduling.EventPrompt do
 
       run fn input, _context ->
         input.arguments.primary_key["id"]
-        |> TableTime.Discord.PromptSync.run(input.tenant)
-        |> TableTime.Discord.JobResult.to_action()
+        |> PromptSync.run(input.tenant)
+        |> JobResult.to_action()
       end
     end
 
@@ -218,8 +221,8 @@ defmodule TableTime.Scheduling.EventPrompt do
 
       run fn input, _context ->
         input.arguments.primary_key["id"]
-        |> TableTime.Discord.Adoption.run(input.tenant)
-        |> TableTime.Discord.JobResult.to_action()
+        |> Adoption.run(input.tenant)
+        |> JobResult.to_action()
       end
     end
 

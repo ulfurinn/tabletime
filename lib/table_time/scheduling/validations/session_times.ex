@@ -10,6 +10,8 @@ defmodule TableTime.Scheduling.Validations.SessionTimes do
 
   use Ash.Resource.Validation
 
+  alias Ash.Error.Changes.InvalidAttribute
+
   @impl true
   def validate(changeset, _opts, _context) do
     starts = Ash.Changeset.get_attribute(changeset, :starts_at)
@@ -33,7 +35,7 @@ defmodule TableTime.Scheduling.Validations.SessionTimes do
   defp add_if(errors, false, _field, _message), do: errors
 
   defp add_if(errors, true, field, message),
-    do: [Ash.Error.Changes.InvalidAttribute.exception(field: field, message: message) | errors]
+    do: [InvalidAttribute.exception(field: field, message: message) | errors]
 
   defp field(changeset, attribute) do
     argument = :"#{attribute}_local"

@@ -18,6 +18,8 @@ defmodule TableTime.Scheduling.PromptList do
 
   require Ash.Query
 
+  alias TableTime.Discord.JobResult
+  alias TableTime.Discord.ListSync
   alias TableTime.Scheduling.Changes
 
   postgres do
@@ -95,8 +97,8 @@ defmodule TableTime.Scheduling.PromptList do
 
       run fn input, _context ->
         input.arguments.primary_key["id"]
-        |> TableTime.Discord.ListSync.run(input.tenant)
-        |> TableTime.Discord.JobResult.to_action()
+        |> ListSync.run(input.tenant)
+        |> JobResult.to_action()
       end
     end
 

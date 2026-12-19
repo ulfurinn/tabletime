@@ -58,7 +58,7 @@ defmodule TableTime.Discord.Commands do
     end
   end
 
-  @doc "The intent of a command's path, e.g. `[\"tabletime\", \"book\"]`."
+  @doc ~s(The intent of a command's path, e.g. `["tabletime", "book"]`.)
   @spec resolve([String.t()]) :: {:ok, intent()} | :error
   def resolve(path) do
     Enum.find_value(tree(), :error, &find(&1, path))

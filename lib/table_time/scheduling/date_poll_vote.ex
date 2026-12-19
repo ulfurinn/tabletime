@@ -13,6 +13,7 @@ defmodule TableTime.Scheduling.DatePollVote do
 
   require Ash.Query
 
+  alias Ash.Error.Changes.InvalidArgument
   alias TableTime.Scheduling.{DatePoll, DatePollOption}
 
   postgres do
@@ -142,7 +143,7 @@ defmodule TableTime.Scheduling.DatePollVote do
 
   # Ash ends the message with a full stop of its own.
   defp refuse(message),
-    do: {:error, Ash.Error.Changes.InvalidArgument.exception(field: :option_id, message: message)}
+    do: {:error, InvalidArgument.exception(field: :option_id, message: message)}
 
   defp flip(option, opts) do
     user_id = opts[:actor].id

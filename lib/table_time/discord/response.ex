@@ -1,6 +1,8 @@
 defmodule TableTime.Discord.Response do
   @moduledoc "Answers to interactions, as Discord's API takes them."
 
+  alias TableTime.Discord.Payloads
+
   @message 4
   @update 7
   @choices 8
@@ -22,7 +24,7 @@ defmodule TableTime.Discord.Response do
   def choices(choices) do
     choices =
       for {name, value} <- Enum.take(choices, 25) do
-        %{name: TableTime.Discord.Payloads.truncate(name, 100), value: value}
+        %{name: Payloads.truncate(name, 100), value: value}
       end
 
     %{type: @choices, data: %{choices: choices}}
@@ -47,7 +49,7 @@ defmodule TableTime.Discord.Response do
 
   defp data(content, opts) do
     %{
-      content: TableTime.Discord.Payloads.truncate(content, @message_max),
+      content: Payloads.truncate(content, @message_max),
       flags: @ephemeral,
       allowed_mentions: %{parse: []},
       components: button_rows(opts[:buttons] || [])

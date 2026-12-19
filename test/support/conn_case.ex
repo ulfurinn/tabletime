@@ -17,6 +17,8 @@ defmodule TableTimeWeb.ConnCase do
 
   use ExUnit.CaseTemplate
 
+  alias AshAuthentication.Plug.Helpers
+
   using do
     quote do
       # The default endpoint for testing
@@ -46,8 +48,6 @@ defmodule TableTimeWeb.ConnCase do
 
     conn
     |> Phoenix.ConnTest.init_test_session(%{})
-    |> AshAuthentication.Plug.Helpers.store_in_session(
-      Ash.Resource.put_metadata(user, :token, token)
-    )
+    |> Helpers.store_in_session(Ash.Resource.put_metadata(user, :token, token))
   end
 end

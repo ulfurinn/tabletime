@@ -18,6 +18,7 @@ defmodule TableTime.Scheduling.Series.Propagation do
   require Ash.Query
 
   alias TableTime.Scheduling
+  alias TableTime.Scheduling.Changes.SetTimesFromLocal
   alias TableTime.Scheduling.{Recurrence, Series, Session}
   alias TableTime.Scheduling.Series.Materialise
 
@@ -146,11 +147,9 @@ defmodule TableTime.Scheduling.Series.Propagation do
   end
 
   defp utc(params) do
-    {:ok, starts} =
-      Scheduling.Changes.SetTimesFromLocal.to_utc(params.starts_at_local, params.timezone)
+    {:ok, starts} = SetTimesFromLocal.to_utc(params.starts_at_local, params.timezone)
 
-    {:ok, ends} =
-      Scheduling.Changes.SetTimesFromLocal.to_utc(params.ends_at_local, params.timezone)
+    {:ok, ends} = SetTimesFromLocal.to_utc(params.ends_at_local, params.timezone)
 
     {starts, ends}
   end

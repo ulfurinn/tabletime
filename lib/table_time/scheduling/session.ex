@@ -16,6 +16,10 @@ defmodule TableTime.Scheduling.Session do
     notifiers: [Ash.Notifier.PubSub],
     extensions: [AshStateMachine, AshOban]
 
+  alias TableTime.Discord.InterestSync
+  alias TableTime.Discord.JobResult
+  alias TableTime.Discord.Nudge
+  alias TableTime.Discord.SessionSync
   alias TableTime.Scheduling.Changes
 
   # See `TableTime.Feeds`.
@@ -146,8 +150,8 @@ defmodule TableTime.Scheduling.Session do
 
       run fn input, _context ->
         input.arguments.primary_key["id"]
-        |> TableTime.Discord.SessionSync.run(input.tenant)
-        |> TableTime.Discord.JobResult.to_action()
+        |> SessionSync.run(input.tenant)
+        |> JobResult.to_action()
       end
     end
 
@@ -156,8 +160,8 @@ defmodule TableTime.Scheduling.Session do
 
       run fn input, _context ->
         input.arguments.primary_key["id"]
-        |> TableTime.Discord.InterestSync.run(input.tenant)
-        |> TableTime.Discord.JobResult.to_action()
+        |> InterestSync.run(input.tenant)
+        |> JobResult.to_action()
       end
     end
 
@@ -166,8 +170,8 @@ defmodule TableTime.Scheduling.Session do
 
       run fn input, _context ->
         input.arguments.primary_key["id"]
-        |> TableTime.Discord.Nudge.run(input.tenant)
-        |> TableTime.Discord.JobResult.to_action()
+        |> Nudge.run(input.tenant)
+        |> JobResult.to_action()
       end
     end
 

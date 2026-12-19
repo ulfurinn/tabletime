@@ -11,6 +11,7 @@ defmodule TableTime.Scheduling.Series.Materialise do
 
   require Ash.Query
 
+  alias TableTime.Scheduling.Changes.SetTimesFromLocal
   alias TableTime.Scheduling.{Recurrence, Series, Session}
 
   @horizon_days Application.compile_env!(:table_time, [Series, :horizon_days])
@@ -53,8 +54,7 @@ defmodule TableTime.Scheduling.Series.Materialise do
   def occurrence_times(series, date) do
     starts = NaiveDateTime.new!(date, series.start_time)
 
-    {:ok, starts_utc} =
-      TableTime.Scheduling.Changes.SetTimesFromLocal.to_utc(starts, series.timezone)
+    {:ok, starts_utc} = SetTimesFromLocal.to_utc(starts, series.timezone)
 
     ends =
       starts_utc
@@ -91,7 +91,7 @@ defmodule TableTime.Scheduling.Series.Materialise do
   end
 
   defp started?(starts, tz, now) do
-    {:ok, utc} = TableTime.Scheduling.Changes.SetTimesFromLocal.to_utc(starts, tz)
+    {:ok, utc} = SetTimesFromLocal.to_utc(starts, tz)
     DateTime.compare(utc, now) != :gt
   end
 

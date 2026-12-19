@@ -5,6 +5,8 @@ defmodule TableTime.Application do
 
   use Application
 
+  alias TableTime.Discord.Bot
+
   @impl true
   def start(_type, _args) do
     discord_token = Application.get_env(:table_time, :discord, [])[:token]
@@ -23,7 +25,7 @@ defmodule TableTime.Application do
       {Oban, oban_config(Application.fetch_env!(:table_time, Oban))},
       {AshAuthentication.Supervisor, [otp_app: :table_time]},
       TableTime.Discord.Drafts
-      | TableTime.Discord.Bot.children(bot_enabled?, discord_token)
+      | Bot.children(bot_enabled?, discord_token)
     ]
 
     # See https://elixir.hexdocs.pm/Supervisor.html

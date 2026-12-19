@@ -5,6 +5,7 @@ defmodule TableTime.Discord.SessionSyncTest do
   import TableTime.DiscordStub
   import TableTime.Fixtures
 
+  alias TableTime.Discord.Event
   alias TableTime.Discord.SessionSync
   alias TableTime.Scheduling
   alias TableTime.Scheduling.Session
@@ -151,7 +152,7 @@ defmodule TableTime.Discord.SessionSyncTest do
       session = synced(ctx, session_fixture(ctx.guild, ctx.host))
       Ash.Seed.update!(session, %{discord_event_name: "Game night"})
 
-      session = TableTime.Discord.Event.forget(reload(ctx, session), ctx.guild)
+      session = Event.forget(reload(ctx, session), ctx.guild)
 
       assert session.discord_event_name == nil
       assert session.discord_event_description == nil

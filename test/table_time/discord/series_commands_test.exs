@@ -7,6 +7,7 @@ defmodule TableTime.Discord.SeriesCommandsTest do
   import TableTime.InteractionHelpers
 
   alias TableTime.Scheduling
+  alias TableTime.Scheduling.LateWarning
 
   setup do
     stub_rest(fn _, _, _ -> {200, %{"id" => "500"}} end)
@@ -275,7 +276,7 @@ defmodule TableTime.Discord.SeriesCommandsTest do
 
       form = edit_command(ctx, %{})
       response = submit_edit(ctx, form, %{filled(form) | "time" => "20:00–23:00"})
-      assert text(response) =~ TableTime.Scheduling.LateWarning.text()
+      assert text(response) =~ LateWarning.text()
       assert text(response) =~ ~r/<t:\d+:F>/
       assert Ash.reload!(series, tenant: guild, authorize?: false).start_time == ~T[19:00:00]
 

@@ -18,6 +18,8 @@ defmodule TableTime.Scheduling.DatePoll do
   require Ash.Query
   require Logger
 
+  alias TableTime.Discord.JobResult
+  alias TableTime.Discord.PollSync
   alias TableTime.Scheduling.{Changes, Validations}
 
   postgres do
@@ -111,8 +113,8 @@ defmodule TableTime.Scheduling.DatePoll do
 
       run fn input, _context ->
         input.arguments.primary_key["id"]
-        |> TableTime.Discord.PollSync.run(input.tenant)
-        |> TableTime.Discord.JobResult.to_action()
+        |> PollSync.run(input.tenant)
+        |> JobResult.to_action()
       end
     end
 

@@ -20,8 +20,10 @@ defmodule TableTime.Scheduling.Changes.DecidePoll do
 
   require Ash.Query
 
-  alias TableTime.Scheduling.{DatePollVote, Participant}
+  alias Ash.Error.Changes.InvalidArgument
+  alias Ash.Error.Changes.StaleRecord
   alias TableTime.Scheduling.Changes.EnsureRoom
+  alias TableTime.Scheduling.{DatePollVote, Participant}
 
   @impl true
   def change(changeset, _opts, _context) do
@@ -55,7 +57,7 @@ defmodule TableTime.Scheduling.Changes.DecidePoll do
   defp decide(changeset) do
     Ash.Changeset.add_error(
       changeset,
-      Ash.Error.Changes.StaleRecord.exception(
+      StaleRecord.exception(
         resource: changeset.resource,
         filter: %{status: :open}
       )
@@ -79,7 +81,7 @@ defmodule TableTime.Scheduling.Changes.DecidePoll do
 
   # Ash ends the message with a full stop of its own.
   defp refuse(message),
-    do: {:error, Ash.Error.Changes.InvalidArgument.exception(field: :option_id, message: message)}
+    do: {:error, InvalidArgument.exception(field: :option_id, message: message)}
 
   defp move(session, option, opts) do
     local = &(&1 |> DateTime.shift_zone!(session.timezone) |> DateTime.to_naive())

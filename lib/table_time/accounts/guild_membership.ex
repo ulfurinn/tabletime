@@ -14,6 +14,9 @@ defmodule TableTime.Accounts.GuildMembership do
     authorizers: [Ash.Policy.Authorizer],
     extensions: [AshOban]
 
+  alias TableTime.Discord.JobResult
+  alias TableTime.Discord.MembershipRefresh
+
   postgres do
     table "guild_memberships"
     repo TableTime.Repo
@@ -55,8 +58,8 @@ defmodule TableTime.Accounts.GuildMembership do
 
       run fn input, _context ->
         input.arguments.primary_key["id"]
-        |> TableTime.Discord.MembershipRefresh.run()
-        |> TableTime.Discord.JobResult.to_action()
+        |> MembershipRefresh.run()
+        |> JobResult.to_action()
       end
     end
 
