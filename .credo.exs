@@ -84,6 +84,9 @@
           #
           {Credo.Check.Design.AliasUsage,
            [priority: :low, if_nested_deeper_than: 2, if_called_more_often_than: 0]},
+          # Duplicate code, in place of Credo's own DuplicatedCode. The check
+          # ignores .ex_dna.exs by itself, so its options are passed on here.
+          {ExDNA.Credo, ".ex_dna.exs" |> Code.eval_file() |> elem(0) |> Map.to_list()},
           {Credo.Check.Design.TagFIXME, []},
           # You can also customize the exit_status of each check.
           # If you don't want TODO comments to cause `mix credo` to fail, just
