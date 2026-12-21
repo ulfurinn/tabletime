@@ -9,7 +9,7 @@
 # renovate: datasource=github-tags depName=elixir-lang/elixir extractVersion=^v(?<version>.*)$
 ARG ELIXIR_VERSION=1.20.5
 # renovate: datasource=github-tags depName=erlang/otp extractVersion=^OTP-(?<version>.*)$
-ARG OTP_VERSION=29.2
+ARG OTP_VERSION=29.2.1
 # renovate: datasource=docker depName=alpine
 ARG ALPINE_VERSION=3.24.4
 
