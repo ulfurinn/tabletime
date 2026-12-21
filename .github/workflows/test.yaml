@@ -49,7 +49,7 @@ jobs:
         uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
         with:
           # renovate: datasource=github-tags depName=erlang/otp extractVersion=^OTP-(?<version>.*)$
-          otp-version: "29.2"
+          otp-version: "29.2.1"
           # renovate: datasource=github-tags depName=elixir-lang/elixir extractVersion=^v(?<version>.*)$
           elixir-version: "1.20.5"
 
